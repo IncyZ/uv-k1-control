@@ -1,0 +1,81 @@
+// The F4HWN "K5Viewer" serial protocol. Pure logic, no I/O. See AI-NOTES.md.
+"use strict";
+
+const WIDTH = 128, HEIGHT = 64, SCREEN_BYTES = WIDTH * HEIGHT / 8;
+const KEEPALIVE = new Uint8Array([0x55, 0xAA, 0x00, 0x00]);
+// Makes the radio send an update at once, including the next of its 128 screen chunks in turn.
+const NUDGE = new Uint8Array([0x55, 0xAA, 0x05, 0x81]);
+const FLAG = { SLEEP: 1, RED: 2, GREEN: 4, FLASHLIGHT: 8 };
+
+// PTT (0x10) is left out on purpose: the firmware refuses it over serial.
+const KEY = {
+  N0: 0, N1: 1, N2: 2, N3: 3, N4: 4, N5: 5, N6: 6, N7: 7, N8: 8, N9: 9,
+  MENU: 0x0A, UP: 0x0B, DOWN: 0x0C, EXIT: 0x0D, STAR: 0x0E, F: 0x0F,
+  SIDE2: 0x11, SIDE1: 0x12,
+};
+
+function keyPacket(key, long = false) {
+  return new Uint8Array([0xAA, 0x55, long ? 0x04 : 0x03, key]);
+}
+
+// Turns raw serial bytes into complete screens.
+class FrameDecoder {
+  constructor() {
+    this.buffer = new Uint8Array(0);
+    this.screen = new Uint8Array(SCREEN_BYTES);
+    this.missing = new Set(Array(128).keys());  // chunks not received yet
+  }
+
+  // Returns a list of { screen, flags }.
+  feed(data) {
+    const buf = new Uint8Array(this.buffer.length + data.length);
+    buf.set(this.buffer);
+    buf.set(data, this.buffer.length);
+    const frames = [];
+    let pos = 0;
+    for (;;) {
+      let start = pos;
+      while (start + 1 < buf.length && !(buf[start] === 0xAA && buf[start + 1] === 0x55)) start++;
+      if (start + 1 >= buf.length) {
+        // Keep a possible marker + first header byte for the next read.
+        pos = Math.max(pos, buf.length - 2);
+        break;
+      }
+      if (buf.length < start + 5) { pos = Math.max(pos, start - 1); break; }
+      const type = buf[start + 2];
+      const size = buf[start + 3] << 8 | buf[start + 4];
+      if (size > 128 * 9) { pos = start + 1; continue; }
+      const end = start + 5 + size;
+      if (buf.length <= end) { pos = Math.max(pos, start - 1); break; }
+      if (buf[end] !== 0x0A) { pos = start + 1; continue; }
+      const marker = start > pos ? buf[start - 1] : 0;
+      if (this.apply(type, buf.subarray(start + 5, end))) {
+        frames.push({ screen: this.screen.slice(), flags: (marker & 0xF0) === 0xF0 ? marker & 0x0F : 0 });
+      }
+      pos = end + 1;
+    }
+    this.buffer = buf.slice(pos);
+    return frames;
+  }
+
+  apply(type, payload) {
+    if (type === 0x01 && payload.length === SCREEN_BYTES) {
+      this.screen.set(payload);
+      this.missing.clear();
+      return true;
+    }
+    if (type === 0x02 && payload.length % 9 === 0) {
+      for (let i = 0; i < payload.length; i += 9) {
+        if (payload[i] >= 128) continue;
+        this.screen.set(payload.subarray(i + 1, i + 9), payload[i] * 8);
+        this.missing.delete(payload[i]);
+      }
+      return true;
+    }
+    return false;
+  }
+}
+
+function pixelOn(screen, x, y) {
+  return (screen[y * 16 + (x >> 3)] >> (x & 7)) & 1;
+}

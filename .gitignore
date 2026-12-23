@@ -1,0 +1,5 @@
+__pycache__/
+# Your own lists and settings don't belong in the project.
+*.xlsx
+*.csv
+uv-k1-settings-*.json

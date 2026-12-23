@@ -1,0 +1,30 @@
+name: Problem
+description: Something doesn't work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you click, what did you expect, and what did the radio do? Attach the file from Save details if there was one. Issues are public, so leave out anything private.
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version and edition
+      placeholder: F4HWN v7.0.0 Service
+    validations:
+      required: true
+  - type: dropdown
+    id: cable
+    attributes:
+      label: Connection
+      options: [USB-C, 2-pin cable]
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Edge on Windows 11

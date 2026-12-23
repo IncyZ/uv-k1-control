@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UV-K1 Control guide</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: dark; }
+body { margin: 0; background: #0f172a; color: #e2e8f0; font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.2; }
+h2 { margin: 48px 0 8px; padding-top: 16px; border-top: 1px solid #334155; font-size: 23px; line-height: 1.3; }
+h3 { margin: 24px 0 4px; font-size: 18px; }
+a { color: #7ab0ff; }
+nav ol { columns: 2; padding-left: 22px; }
+img { max-width: 100%; border: 1px solid #334155; border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid #334155; text-align: left; vertical-align: top; }
+kbd { padding: 1px 6px; background: #1e293b; border: 1px solid #475569; border-radius: 4px; font: 14px Consolas, monospace; }
+code { font: 15px Consolas, monospace; }
+pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; }
+.note { padding: 12px 16px; background: #1e293b; border-left: 4px solid #fbbf24; }
+@media (max-width: 560px) { nav ol { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+<h1>UV-K1 Control guide</h1>
+<p><a href="index.html">Back to the control page</a></p>
+<nav aria-label="Contents">
+<ol>
+<li><a href="#start">Getting started</a></li>
+<li><a href="#screen">Screen and keypad</a></li>
+<li><a href="#presets">Band presets</a></li>
+<li><a href="#quick">Quick buttons</a></li>
+<li><a href="#spectrum">Using the spectrum</a></li>
+<li><a href="#favourites">Favourite bands</a></li>
+<li><a href="#fm">FM radio</a></li>
+<li><a href="#lockout">Lock out</a></li>
+<li><a href="#names">Station names</a></li>
+<li><a href="#file">Save and load your settings</a></li>
+<li><a href="#problems">When something doesn't work</a></li>
+<li><a href="#law">Listening and the law</a></li>
+<li><a href="#privacy">Your data</a></li>
+</ol>
+</nav>
+
+<h2 id="start">Getting started</h2>
+<p>You need:</p>
+<ul>
+<li>a Quansheng UV-K1 with <a href="https://github.com/armel/uv-k1-k5v3-firmware-custom">F4HWN firmware</a>. This page is made for <strong>v7.0.0, Service edition</strong> (<code>f4hwn.service.v7.0.0.bin</code>). It can't work with the firmware the radio came with.</li>
+<li>a USB-C data cable. Some cables only charge.</li>
+<li>Edge or Chrome on a computer.</li>
+</ul>
+<ol>
+<li>Plug the radio in and switch it on.</li>
+<li>Close any other program that uses the radio, such as UV Studio or CHIRP.</li>
+<li>Click <strong>Connect</strong>, choose the radio in the browser's list, and click Connect there too.</li>
+</ol>
+<p>The radio's screen appears within a few seconds. Next time the page usually connects by itself.</p>
+<p>For a 2-pin programming cable, choose <strong>2-pin cable</strong> at the top first. It is slower, and hasn't been tried with a real cable yet.</p>
+<p class="note"><strong>The page presses your radio's keys.</strong> Anything it changes, such as the frequency or the squelch, stays changed on the radio, as if you had done it by hand. It never touches the firmware or calibration.</p>
+
+<h2 id="screen">Screen and keypad</h2>
+<p><img src="docs/screenshot.png" alt="The page with the spectrum open"><br>(This picture uses a simulated radio.)</p>
+<p>The large blue panel is the radio's own screen, drawn more smoothly. The keypad has the radio's keys. Click for a short press, or hold for half a second for a long one.</p>
+<table>
+<tr><th>Computer key</th><th>Radio key</th></tr>
+<tr><td><kbd>0</kbd> to <kbd>9</kbd>, <kbd>*</kbd></td><td>the same</td></tr>
+<tr><td><kbd>#</kbd> or <kbd>F</kbd></td><td># / F</td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>▲ ▼</td></tr>
+<tr><td><kbd>Enter</kbd> or <kbd>M</kbd></td><td>MENU</td></tr>
+<tr><td><kbd>Esc</kbd> or <kbd>Backspace</kbd></td><td>EXIT</td></tr>
+<tr><td><kbd>[</kbd> or <kbd>F1</kbd>, <kbd>]</kbd> or <kbd>F2</kbd></td><td>Side 1, side 2</td></tr>
+</table>
+<p>To type a frequency on the main screen, type the digits. The radio puts the point in: <kbd>1</kbd><kbd>4</kbd><kbd>5</kbd><kbd>5</kbd><kbd>0</kbd><kbd>0</kbd> is 145.500. On the spectrum, <kbd>5</kbd> starts, <kbd>*</kbd> is the point and MENU finishes.</p>
+<p><strong>Save screenshot</strong> saves the radio's screen as a picture.</p>
+<p class="note"><strong>For listening only.</strong> There is no transmit button, and the firmware refuses PTT over this link. But the keypad is the radio's real keypad. If you switch on VOX, or press a side key you have set to send a tone, the radio could still transmit. So could the radio's own PTT button.</p>
+
+<h2 id="presets">Band presets</h2>
+<p>The dashed buttons below the keypad each show one band on the spectrum. They set the range, step and FM or AM for you, in a few seconds. The line under the buttons says what is happening.</p>
+<p>× removes one you don't need. <strong>Restore removed presets</strong> brings them all back.</p>
+<p>They are UK bands. For others, set the spectrum up yourself and save it as a <a href="#favourites">favourite</a>.</p>
+
+<h2 id="quick">Quick buttons</h2>
+<p>Each does a job that takes several presses on the radio. The small print shows how to do it by hand.</p>
+<table>
+<tr><th>Button</th><th>What it does</th></tr>
+<tr><td>Main screen</td><td>Goes back to the main screen from anywhere</td></tr>
+<tr><td>Spectrum</td><td>Opens the spectrum around the main frequency, with the main screen's step and bandwidth. Between 118 and 137 MHz it uses AM, 8.33k steps and 25k bandwidth</td></tr>
+<tr><td>Menu</td><td>Opens the radio's menu</td></tr>
+<tr><td>Single VFO, Dual watch, Cross band</td><td>Change how the radio uses its two frequencies (RxMode)</td></tr>
+<tr><td>Freq / Channel</td><td>Switches between frequencies and stored channels. The radio needs some channels stored</td></tr>
+<tr><td>Swap A / B</td><td>Makes the other frequency the main one</td></tr>
+<tr><td>Scan</td><td>Starts or stops scanning</td></tr>
+<tr><td>Lock keys</td><td>Locks or unlocks the radio's keypad</td></tr>
+<tr><td>FM radio</td><td>Opens or closes the FM radio</td></tr>
+<tr><td>Find signal</td><td>Opens the radio's search for a strong signal close by</td></tr>
+<tr><td>Squelch − and +</td><td>Change the squelch level, or move the yellow line on the spectrum</td></tr>
+<tr><td>Auto / Manual</td><td>Switches the spectrum's squelch between automatic and manual</td></tr>
+<tr><td>Backlight</td><td>Changes the radio's backlight</td></tr>
+</table>
+
+<h2 id="spectrum">Using the spectrum</h2>
+<p>The graph shows how strong the signals are across a band. When one rises above the yellow squelch line, the radio stops there and you hear it.</p>
+<p>While the spectrum is open there are small buttons beside the screen, or below it in a narrow window:</p>
+<table>
+<tr><th>Control</th><th>What it changes</th></tr>
+<tr><td>A / M</td><td>Automatic squelch, where the radio sets the line, or manual, where you do</td></tr>
+<tr><td>▼ ▲ by the yellow line</td><td>Move the line by 1 dB on the left and 5 dB on the right. In automatic they choose between three distances above the noise: STRG 5 dB, NORM 8 dB, WEAK 12 dB</td></tr>
+<tr><td>− + at the top left</td><td>How many steps it shows, and the step size. The middle of the view stays where it is</td></tr>
+<tr><td>Mode, and − + at the top right</td><td>FM, AM or USB, and the listening bandwidth</td></tr>
+<tr><td>− + at the bottom</td><td>How far the radio's own ▲ and ▼ keys jump</td></tr>
+<tr><td>Arrows under the graph</td><td>Move along the band by 0.1, 0.5 or 1 MHz. Clicks add up while it is moving</td></tr>
+</table>
+<h3>Too much noise, or nothing heard?</h3>
+<p>If the radio keeps stopping on noise, move the line up. If it never stops, move it down until it is just above the noise. When the line is very close to the noise the radio doesn't draw it, so the page works out where it is. It is then approximate.</p>
+
+<h2 id="favourites">Favourite bands</h2>
+<ol>
+<li>Set the spectrum up how you like it.</li>
+<li>Click <strong>Save band + settings</strong>.</li>
+<li>Type a name and press Enter.</li>
+</ol>
+<p>It saves the range, step, mode, bandwidth and squelch. Click a favourite to put all of that back.</p>
+<ul>
+<li><strong>Save over</strong> replaces a favourite with what the spectrum shows now.</li>
+<li>The pencil renames it and × deletes it. × and Save over ask for a second click, because neither can be undone.</li>
+</ul>
+<p>Steps below 2.5k can't be saved. If there is more noise than when you saved, a manual squelch line stops at the nearest level the radio allows, and the page says so.</p>
+
+<h2 id="fm">FM radio</h2>
+<p>This works the radio's own FM broadcast receiver. The sound comes from the radio, so use its volume knob.</p>
+<ol>
+<li>Click <strong>Turn on</strong>.</li>
+<li>If the band button is orange, click it to set 87.5 to 108 MHz.</li>
+<li>Fill the list. <strong>Read from radio</strong> adds the stations already stored in it. <strong>Scan &amp; store</strong> makes the radio search the whole band first. That <strong>replaces the stations stored in the radio</strong>, so it asks for a second click.</li>
+</ol>
+<p>Click a station to play it, and the pencil to name it. A grey name with <strong>?</strong> is a guess at a UK national network from its part of the band. You can also type a frequency and click <strong>Tune</strong>.</p>
+<p>A signal on the radio's main frequency interrupts FM, and the panel says Paused. FM comes back about 5 seconds after it ends.</p>
+
+<h2 id="lockout">Lock out</h2>
+<p>For steady carriers and other signals you don't want. When the spectrum stops on one, click <strong>Lock out 10 min</strong> or <strong>Lock out</strong>. The page then makes the radio skip it whenever it comes up. It works on the last signal heard too, so you can catch short ones.</p>
+<p>× beside a frequency lets the radio listen to it again. Lockouts only work while the page is connected.</p>
+
+<h2 id="names">Station names</h2>
+<p>The page can show who is listed on the frequency the spectrum has stopped on. It comes without a list, because those usually belong to the people who made them. Load your own under <strong>Station names</strong>, below the favourites.</p>
+<p>It reads CSV and Excel (<code>.xlsx</code>) files with one row for each station and headings at the top:</p>
+<table>
+<tr><th>Column</th><th>Needed?</th><th>Also accepted</th></tr>
+<tr><td>Frequency, in MHz</td><td>Yes</td><td>Freq, MHz, Output</td></tr>
+<tr><td>Name</td><td>Yes</td><td>User, Station, Callsign, Call, Description, Licence</td></tr>
+<tr><td>Place</td><td>No</td><td>Town, City, Site. <em>Nationwide</em> means everywhere</td></tr>
+<tr><td>Mode</td><td>No, but put AM for AM stations</td><td></td></tr>
+<tr><td>Latitude, Longitude</td><td>No, but needed for distances</td><td>Lat, Long, Lon, Lng</td></tr>
+</table>
+<pre>Frequency,Name,Place,Mode,Latitude,Longitude
+145.700,XX0XX,Example Hill,FM,51.50,-0.10
+156.800,Channel 16,Nationwide,FM,,</pre>
+<p>Other columns are ignored. You can load several files, and they are added together. Many sites that let you export a list as a spreadsheet will work, but check that they allow it.</p>
+<p>To see the nearest first, type your latitude and longitude and click <strong>Set location</strong>. You can copy them from most online maps by right-clicking a place. A nearby town is close enough.</p>
+<p>A name means that station is <em>listed</em> there. It doesn't prove who is talking.</p>
+
+<h2 id="file">Save and load your settings</h2>
+<p><strong>Save to file</strong> puts your favourites, FM stations, permanent lockouts and removed presets in a small file in your downloads. Do this now and then: the page keeps them only in your browser, and clearing its data deletes them.</p>
+<p><strong>Load from file</strong> says what is in a file, then asks:</p>
+<ul>
+<li><strong>Add to mine</strong> keeps everything you have and adds what is new. Use this for a file from somebody else.</li>
+<li><strong>Replace mine</strong> swaps your lists for the ones in the file. Use this for a new computer or browser.</li>
+</ul>
+<p>Your location and station names are not in the file, so it is safe to share. Names you typed yourself are.</p>
+
+<h2 id="problems">When something doesn't work</h2>
+<table>
+<tr><th>What you see</th><th>What to try</th></tr>
+<tr><td>"This browser can't talk to USB radios"</td><td>Use Edge or Chrome on a computer</td></tr>
+<tr><td>The radio isn't in the list</td><td>Check it is switched on. Try another USB-C cable, because some only charge. Plug it straight into the computer</td></tr>
+<tr><td>It won't connect</td><td>Close other programs that use the radio, and other tabs with this page. Unplug the radio, plug it in again, then click Connect</td></tr>
+<tr><td>It connects, but no screen appears</td><td>The firmware may not support it. Check the version shown when the radio starts</td></tr>
+<tr><td>Parts of the screen are missing</td><td>Wait a few seconds. If they stay missing, click Disconnect, wait two seconds, and click Connect</td></tr>
+<tr><td>A preset or the Spectrum button fails on v8</td><td>In v8 the spectrum is an app. Open Apps in <a href="https://armel.github.io/uvstudio/">UV Studio</a> and install Spectrum. FM is an app too in the Fusion edition</td></tr>
+<tr><td>A preset or button stops halfway</td><td>Click it again. If it keeps failing, click <strong>Save details</strong> and attach the file to a problem report</td></tr>
+<tr><td>"The radio's keys are locked"</td><td>Click <strong>Lock keys</strong>, or hold F on the radio</td></tr>
+<tr><td>Only 2 to 4 fps</td><td>That is normal when nothing on the screen moves</td></tr>
+<tr><td>A frequency you typed isn't the one you hear</td><td>The radio may be in cross band (XB at the top). Click <strong>Single VFO</strong></td></tr>
+<tr><td>Favourites have gone</td><td>They belong to one browser, and to one address: the online page and a downloaded copy keep separate lists. Use Save to file and Load from file to move them</td></tr>
+</table>
+
+<h2 id="law">Listening and the law</h2>
+<p>What you may listen to depends on where you are, and checking is up to you. This isn't legal advice.</p>
+<p>In the UK, owning a receiver is legal, but section 48 of the <a href="https://www.legislation.gov.uk/ukpga/2006/36/section/48">Wireless Telegraphy Act 2006</a> limits what you may listen to without authority. Ofcom has described what anyone may hear as broadcast stations, amateur and CB radio, and weather and navigation transmissions. That leaves out other services this radio can receive, including air traffic control and private users. See <a href="https://www.ofcom.org.uk/spectrum/radio-equipment/radio-spectrum-and-the-law">Ofcom's rules on using radio equipment</a>.</p>
+<p>Transmitting needs a licence on almost every band this radio covers. This page is not for transmitting.</p>
+
+<h2 id="privacy">Your data</h2>
+<p>The page has no accounts, adverts or tracking, and its code sends nothing out. Your settings, station lists and location stay in your browser. If you use the online copy, the company hosting it (GitHub) can see that your computer asked for the page, as with any website.</p>
+<p>To delete everything, clear this site's data in your browser's settings.</p>
+</main>
+</body>
+</html>

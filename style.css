@@ -1,0 +1,184 @@
+:root { color-scheme: dark; --bg: #0f172a; --panel: #1e293b; --key: #334155; --blue: #2563eb; --text: #e2e8f0; --dim: #94a3b8; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px "Segoe UI", system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 20px; background: var(--panel); }
+h1 { font-size: 18px; margin: 0; }
+.space { flex: 1; }
+#firmware { padding: 3px 12px; border: 1.5px solid #4ade80; border-radius: 999px; color: #4ade80; font-size: 14px; white-space: nowrap; }
+#status { color: #fbbf24; }
+#status.on { color: #4ade80; }
+#fps { color: var(--dim); font-variant-numeric: tabular-nums; }
+.led { color: var(--dim); }
+.led::before { content: "●"; color: var(--key); margin-right: 5px; }
+#tx.on::before { color: #ef4444; }
+#rx.on::before { color: #22c55e; }
+button { border: 0; border-radius: 6px; background: var(--key); color: var(--text); font: inherit; padding: 8px 14px; cursor: pointer; }
+select { border: 0; border-radius: 6px; background: var(--key); color: var(--text); font: inherit; padding: 8px 10px; }
+select:disabled { opacity: .5; }
+button:hover { filter: brightness(1.2); }
+button:disabled { opacity: .5; cursor: default; filter: none; }
+button.primary { background: var(--blue); }
+main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; padding: 20px; }
+#left { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+#screenBox { position: relative; min-width: 0; text-align: center; }
+#controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; margin-top: 12px; }
+.control { display: flex; align-items: center; gap: 6px; }
+.control small { margin: 0 2px 0 0; }
+.nudge { min-width: 44px; height: 40px; padding: 0 6px; background: #262a32; border: 1px solid #353b46; border-radius: 10px; color: #38b6ff; font-size: 22px; font-weight: 600; line-height: 1; }
+.nudge:only-of-type { min-width: 94px; font-size: 15px; }
+.nudge.down { background: var(--blue); color: #fff; }
+#controls.beside { display: block; margin: 0; }
+.beside .control { position: absolute; transform: translateY(-50%); }
+.beside .control small { display: none; }
+.beside .auto button, .beside .squelch button { color: #e8c02e; }
+.beside .squelch { flex-wrap: wrap; row-gap: 3px; justify-content: center; width: 94px; }
+.beside .squelch small { display: block; order: 1; flex-basis: 100%; margin: 0; font-size: 11px; white-space: nowrap; }
+.squelch button { font-size: 15px !important; }
+.beside .jump { left: 0; }
+.beside .jump button { position: absolute; top: 0; border-color: #3b5fa8; transform: translate(-50%, -50%); background: #0a2a6a; }
+.tight .control { gap: 3px; }
+.tight .squelch { width: 65px; }
+.tight .nudge { min-width: 31px; height: 34px; padding: 0; font-size: 19px; }
+.tight .nudge:only-of-type { min-width: 65px; font-size: 14px; }
+#bands { padding: 16px 19px; background: #14171c; border-radius: 10px; }
+#bandHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#bandHead h2 { flex: 1; margin: 0; font-size: 16px; }
+#bands button { font-size: 13px; }
+#bands p { margin: 8px 0; color: var(--dim); font-size: 14px; line-height: 1.4; }
+#bandStatus { min-height: 20px; }
+#bandList { max-height: 270px; overflow-y: auto; list-style: none; margin: 0; padding: 0; border: 1px solid #353b46; border-radius: 10px; }
+#bandList li { display: flex; align-items: center; min-height: 52px; }
+#bandList li + li { border-top: 1px solid #262a32; }
+#bandList input { margin: 0 10px; }
+#files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+#files button { padding: 6px 12px; }
+#bands #files p { flex: 1 0 100%; margin: 0; }
+#bands #fileAsk p { margin: 12px 0 8px; color: #fbbf24; }
+#fileAsk button { margin-right: 6px; }
+#bandList .play { flex: 1; min-width: 0; padding: 8px 12px; background: none; border-radius: 0; font-size: 15px; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+#bandList .play.down { background: var(--blue); opacity: 1; }
+#bandList .play.down small { color: inherit; }
+#bandList .over { padding: 6px 10px; white-space: nowrap; }
+#bandList .edit, #bandList .remove { padding: 4px 9px; background: none; font-size: 15px; line-height: 1; }
+#bandList .edit { color: #7aa2e0; }
+#bandList .remove { color: #ef4444; }
+#bandList .sure { padding: 6px 10px; background: #b45309; color: #fff; font-size: 13px; line-height: normal; white-space: nowrap; }
+@media (min-width: 2400px) {
+  /* Room for the list beside the radio's screen. */
+  #left { flex-direction: row; }
+  #screenBox { flex: 1; }
+  #bands { flex: 0 0 540px; align-self: flex-start; }
+  #bandList { max-height: calc(100vh - 310px); }
+  #fm #fmList { min-height: 400px; }
+}
+#screen { display: inline-block; vertical-align: top; box-sizing: content-box; border: 12px solid #0a2a6a; border-radius: 14px; background: #0a2a6a; }
+#under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; max-width: 100%; margin: 12px auto 0; }
+#under.narrow #names { order: 1; flex-basis: 100%; }
+.moves { flex: 0 1 300px; display: flex; gap: 8px; }
+.move { flex: 1 1 88px; min-width: 0; min-height: 56px; padding: 6px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; }
+.move svg { display: block; margin: 0 auto; max-width: 100%; fill: none; stroke: #38b6ff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.move small { font-size: 12px; white-space: nowrap; }
+.move.down { background: var(--blue); }
+.move.down svg { stroke: #fff; }
+.move.down small { color: inherit; }
+#moveStatus { flex-basis: 100%; margin: 0; color: #fbbf24; font-size: 14px; }
+#moveStatus:empty { display: none; }
+#names { flex: 0 1 792px; min-width: 0; margin: 0 auto; padding: 12px 18px; background: #14171c; border-radius: 10px; text-align: left; }
+#names h2 { margin: 0 0 8px; font-size: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#names h2.on { color: #4ade80; }
+#names ul { list-style: none; margin: 0; padding: 0; }
+#names li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 3px 0; }
+#lockButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+#lockButtons button { min-height: 56px; padding: 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; color: #fbb32b; font-size: 16px; font-weight: 600; line-height: 1.2; }
+#lockouts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 12px; font-size: 14px; }
+#lockouts h2 { flex: 1; margin: 0; font-size: 13px; }
+#clearLockouts { padding: 4px 10px; font-size: 13px; }
+#lockoutList { flex: 1 0 100%; list-style: none; margin: 0; padding: 0; }
+#lockoutList li { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
+#lockoutList .mhz { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#lockoutList .detail { flex: 1; color: var(--dim); font-size: 13px; }
+#lockoutStatus:not(:empty) { color: #fbbf24; margin-bottom: 12px; }
+#lockoutList button { padding: 2px 9px 4px; background: none; color: #ef4444; font-size: 16px; line-height: 1; }
+#names li:first-child .name { font-size: 18px; font-weight: 600; }
+#names .detail, #names p { color: var(--dim); font-size: 14px; }
+#names p { margin: 4px 0 0; }
+#screen.stale { opacity: .3; }
+aside { flex: 0 1 398px; background: #14171c; border-radius: 10px; padding: 19px; }
+aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
+.together { white-space: nowrap; }
+#keypad { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 72px) 56px; gap: 10px; margin-bottom: 12px; }
+#keypad button { padding: 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 21px; font-weight: 600; line-height: 1.2; touch-action: none; user-select: none; }
+#keypad .menu { color: #2ecc71; }
+#keypad .exit { color: #fbb32b; }
+#keypad .side { grid-column: span 2; font-size: 16px; }
+#keypad button.down { background: var(--blue); color: #fff; }
+#presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+#presets h2 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; }
+.preset { position: relative; }
+.preset .tune { width: 100%; height: 100%; min-height: 72px; padding: 15px 4px 7px; background: #262a32; border: 1px dashed #4a5262; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.preset .tune.down { background: var(--blue); color: #fff; opacity: 1; }
+.preset .tune.down small { color: inherit; }
+.preset small { font: 11.5px Consolas, monospace; white-space: nowrap; }
+.preset .remove { position: absolute; top: 0; right: 0; padding: 2px 7px 6px; background: none; color: #ef4444; font-size: 15px; line-height: 1; }
+@media (min-width: 1500px) {
+  aside { flex-basis: 782px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  /* Low enough for both columns to fit a 3440x1270 window. The station list fills what is left. */
+  #keypad { grid-template-rows: repeat(4, 66px) 50px; }
+  #lockButtons button { min-height: 50px; }
+  #presets { margin-top: 12px; gap: 7px 8px; }
+  #presets h2 { margin-top: 0; }
+  .preset .tune { min-height: 66px; padding: 12px 4px 5px; }
+  aside > div:last-child, #fm { display: flex; flex-direction: column; }
+  #fm { flex: 1; }
+  #quickDetails, #fmDetails { align-self: flex-start; }
+  aside #fmList { flex: 1 1 0; min-height: 232px; max-height: none; }
+  aside > div > h2:first-child { margin-top: 0; }
+}
+aside h2 { margin: 16px 0 8px; font-size: 13px; }
+#quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#quick button { min-height: 46px; padding: 4px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+#quick small { margin-top: 2px; color: #7aa2e0; font: 11.5px Consolas, monospace; }
+#quick button.down { background: var(--blue); color: #fff; opacity: 1; }
+#quick button.down small { color: inherit; }
+#presetStatus, #quickStatus, #fmStatus { min-height: 20px; margin: 8px 0; }
+#quickStatus.problem, #bands #bandStatus.problem, #presetStatus.problem, #fmStatus.problem { color: #fbbf24; }
+#restorePresets, #presetDetails, #quickDetails, #bandDetails, #fmDetails { margin-bottom: 12px; font-size: 13px; padding: 6px 12px; }
+#fmNow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: #0a2a6a; border-radius: 10px; }
+#fmNow strong { display: block; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+#fmNow span { display: block; min-height: 20px; }
+#fmPower { white-space: nowrap; font-weight: 600; }
+#fmPower.on { background: #15803d; }
+#fmButtons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+#fmButtons button { min-height: 38px; padding: 4px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; }
+#fmTune, #bandForm:not([hidden]) { display: flex; gap: 8px; }
+#bandForm { margin: 12px 0; }
+#fm input, #bands input { flex: 1; width: 0; min-width: 0; padding: 7px 10px; background: #0f172a; border: 1px solid #353b46; border-radius: 6px; color: var(--text); font: inherit; font-size: 14px; }
+#fmHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+#fmHead span { flex: 1 0 100%; color: var(--dim); font-size: 14px; }
+#fmHead button { flex: 1; padding: 6px 4px; font-size: 13px; }
+#fmTune button, #bandForm button { padding: 7px 10px; font-size: 13px; white-space: nowrap; }
+#fmBand.right { color: #4ade80; }
+#fmBand.wrong, #fmScan.sure { background: #b45309; }
+#fmList { max-height: 232px; overflow-y: auto; list-style: none; margin: 0; padding: 0; border: 1px solid #353b46; border-radius: 10px; }
+#fmList li { display: flex; align-items: center; min-height: 33px; }
+#fmList li + li { border-top: 1px solid #262a32; }
+#fmList li.on { background: #14532d; }
+#fmList button { background: none; border-radius: 0; }
+#fmList .play { flex: 1; display: flex; gap: 14px; min-width: 0; padding: 6px 12px; font-size: 14px; text-align: left; }
+#fmList .mhz { min-width: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#fmList .guess { color: var(--dim); font-style: italic; }
+#fmList .edit, #fmList .remove { padding: 4px 9px; font-size: 15px; line-height: 1; }
+#fmList .edit { color: #7aa2e0; }
+#fmList .remove { color: #ef4444; }
+small { display: block; margin-top: 3px; color: #8494b0; font-weight: 400; font-size: 12px; }
+#keypad button.down small { color: inherit; }
+kbd { display: inline-block; min-width: 18px; padding: 0 5px; background: #262a32; border: 1px solid #353b46; border-radius: 4px; color: var(--text); font: 12px/1.4 Consolas, monospace; text-align: center; }
+header a { color: #7aa2e0; }
+#stationLists { margin-top: 14px; border-top: 1px solid #262a32; padding-top: 12px; }
+#stationLists summary { font-weight: 600; cursor: pointer; }
+#stationLists div, #homeForm { display: flex; gap: 8px; margin: 8px 0; }
+#stationLists button { padding: 6px 12px; white-space: nowrap; }
+#stationLists .sure { background: #b45309; color: #fff; }
+#bands #listStatus.problem { color: #fbbf24; }
+@media (min-width: 2400px) { #bandList { max-height: calc(100vh - 510px); } }

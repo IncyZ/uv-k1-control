@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UV-K1 Control</title>
+  <meta name="description" content="Control a Quansheng UV-K1 radio from your browser, for listening">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'none'">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>UV-K1 Control</h1>
+    <span id="firmware" title="This control panel is set up for this firmware: Service edition, f4hwn.service.v7.0.0.bin">F4HWN v7.0.0</span>
+    <span id="status" role="status"></span>
+    <span id="fps"></span>
+    <a href="help.html" target="_blank">Guide</a>
+    <a href="https://github.com/IncyZ/uv-k1-control/issues/new/choose" target="_blank" rel="noopener">Suggest something</a>
+    <span class="space"></span>
+    <span id="tx" class="led">TX</span>
+    <span id="rx" class="led">RX</span>
+    <button id="save">Save screenshot</button>
+    <select id="kind" aria-label="Connection">
+      <option value="usb">USB-C</option>
+      <option value="cable">2-pin cable</option>
+    </select>
+    <button id="connect" class="primary" disabled>Connect</button>
+    <button id="disconnect">Disconnect</button>
+  </header>
+  <main>
+    <div id="left">
+      <div id="screenBox">
+        <canvas id="screen" role="img" aria-label="Radio screen"></canvas>
+        <div id="controls" role="group" aria-label="Spectrum settings" hidden></div>
+        <div id="under">
+          <div id="moveDown" class="moves" role="group" aria-label="Move the spectrum down" hidden></div>
+          <section id="names" hidden>
+            <h2 id="namesTitle">Station names</h2>
+            <ul id="namesList"></ul>
+            <p id="namesNote">Names appear here when the spectrum stops on a signal.</p>
+          </section>
+          <div id="moveUp" class="moves" role="group" aria-label="Move the spectrum up" hidden></div>
+          <p id="moveStatus" role="status"></p>
+        </div>
+      </div>
+      <section id="bands" aria-label="Favourite bands">
+        <div id="bandHead">
+          <h2>Favourite bands</h2>
+          <button id="saveBand" class="radio primary" title="Saves what the spectrum shows now: range, step, FM or AM, bandwidth and squelch">Save band + settings</button>
+        </div>
+        <form id="bandForm" hidden>
+          <input id="bandName" autocomplete="off" maxlength="30" aria-label="Name for this band">
+          <button class="primary">Save</button>
+          <button type="button" id="bandCancel">Cancel</button>
+        </form>
+        <p id="bandStatus" role="status"></p>
+        <button id="bandDetails" hidden>Save details</button>
+        <p id="bandHelp">Set the spectrum up how you like it, then click Save band + settings.</p>
+        <ul id="bandList" hidden></ul>
+        <div id="files" role="group" aria-label="Settings file">
+          <button id="fileSave" title="Saves your favourites, FM stations, lockouts and removed presets to a file">Save to file</button>
+          <button id="fileLoad" title="Loads a file made with Save to file. It asks before it changes anything">Load from file</button>
+          <input type="file" id="fileChoice" accept=".json,application/json" hidden>
+        </div>
+        <div id="fileAsk" role="group" aria-label="Load from file" hidden>
+          <p id="fileText" role="status"></p>
+          <button id="fileAdd" class="primary">Add to mine</button>
+          <button id="fileReplace">Replace mine</button>
+          <button id="fileCancel">Cancel</button>
+        </div>
+        <details id="stationLists">
+          <summary>Station names</summary>
+          <p id="listCount"></p>
+          <div>
+            <button id="listLoad" title="A CSV or Excel file with a Frequency column in MHz and a Name column">Load list</button>
+            <button id="listClear" hidden>Remove list</button>
+            <input type="file" id="listFile" accept=".csv,.txt,.tsv,.xlsx" multiple hidden>
+          </div>
+          <form id="homeForm">
+            <input id="homeText" autocomplete="off" placeholder="Latitude, longitude" aria-label="Your location, as latitude, longitude">
+            <button>Set location</button>
+            <button type="button" id="homeClear">Clear</button>
+          </form>
+          <p id="listStatus" role="status"></p>
+        </details>
+      </section>
+    </div>
+    <aside>
+      <div>
+        <div id="keypad"></div>
+        <div id="lockButtons">
+          <button id="lockTimed" title="Skip this frequency for 10 minutes">Lock out 10 min<small></small></button>
+          <button id="lockKeep" title="Skip this frequency until you remove it from the list">Lock out<small></small></button>
+        </div>
+        <div id="lockouts" hidden>
+          <h2>Locked out</h2>
+          <button id="clearLockouts">Clear all</button>
+          <ul id="lockoutList"></ul>
+        </div>
+        <p id="lockoutStatus" role="status"></p>
+        <p>Click = short press · hold ½ s = long press.</p>
+        <p>Keyboard: <kbd>0</kbd>–<kbd>9</kbd> <kbd>*</kbd> <kbd>#</kbd>/<kbd>F</kbd> <kbd>↑</kbd><kbd>↓</kbd>
+          <kbd>Enter</kbd> Menu <kbd>Esc</kbd> Exit <kbd>[</kbd><kbd>]</kbd> Side 1/2.</p>
+        <p>Frequencies: there is no decimal-point key. Type the digits and the radio places the point after
+          the MHz <span class="together">(<kbd>1</kbd><kbd>3</kbd><kbd>5</kbd><kbd>2</kbd><kbd>5</kbd><kbd>0</kbd> = 135.250)</span>; on the
+          spectrum screen <kbd>5</kbd> starts entry and <kbd>*</kbd> is the point.</p>
+        <p>For listening: PTT is blocked over this link. VOX, or a side key set to send a tone, could still transmit.</p>
+        <div id="presets" role="group" aria-label="Band presets"></div>
+        <p id="presetStatus" role="status"></p>
+        <button id="presetDetails" hidden>Save details</button>
+        <button id="restorePresets" hidden>Restore removed presets</button>
+      </div>
+      <div>
+        <h2>Quick buttons</h2>
+        <div id="quick" role="group" aria-label="Quick buttons"></div>
+        <p id="quickStatus" role="status"></p>
+        <button id="quickDetails" hidden>Save details</button>
+        <section id="fm" aria-label="FM radio">
+          <h2>FM radio</h2>
+          <div id="fmNow">
+            <div><strong id="fmMhz">Off</strong><span id="fmName"></span></div>
+            <button id="fmPower" class="radio" title="F 0. While it is on, the radio plays only this">Turn on</button>
+          </div>
+          <div id="fmButtons">
+            <button id="fmPrevious" class="radio" title="The station before this one in the list">◀ Previous</button>
+            <button id="fmSeek" class="radio" title="Looks for the next station up the band">Seek</button>
+            <button id="fmNext" class="radio" title="The station after this one in the list">Next ▶</button>
+            <button id="fmDown" class="radio playing" title="0.1 MHz down">− 0.1</button>
+            <button id="fmAdd" class="playing" title="Adds what is playing to the list">Add to list</button>
+            <button id="fmUp" class="radio playing" title="0.1 MHz up">+ 0.1</button>
+          </div>
+          <form id="fmTune">
+            <input id="fmInput" inputmode="decimal" autocomplete="off" placeholder="Such as 95.5" aria-label="FM frequency in MHz">
+            <button class="radio">Tune</button>
+            <button type="button" id="fmBand" class="radio" title="Sets the radio's FM band to 87.5–108 MHz">Set 87.5–108M</button>
+          </form>
+          <p id="fmStatus" role="status"></p>
+          <button id="fmDetails" hidden>Save details</button>
+          <div id="fmHead">
+            <span id="fmCount"></span>
+            <button id="fmRead" class="radio" title="Adds the stations stored in the radio to this list">Read from radio</button>
+            <button id="fmScan" class="radio" title="The radio searches the whole band and stores what it finds">Scan &amp; store</button>
+          </div>
+          <ul id="fmList"></ul>
+        </section>
+      </div>
+    </aside>
+  </main>
+  <script src="protocol.js"></script>
+  <script src="link.js"></script>
+  <script src="fonts.js"></script>
+  <script src="text.js"></script>
+  <script src="spectrum.js"></script>
+  <script src="menu.js"></script>
+  <script src="paint.js"></script>
+  <script src="screen.js"></script>
+  <script src="tune.js"></script>
+  <script src="app.js"></script>
+  <script src="presets.js"></script>
+  <script src="quick.js"></script>
+  <script src="bands.js"></script>
+  <script src="move.js"></script>
+  <script src="fm-stations.js"></script>
+  <script src="fm.js"></script>
+  <script src="stations.js"></script>
+  <script src="my-stations.js"></script>
+  <script src="names.js"></script>
+  <script src="lockout.js"></script>
+  <script src="settings.js"></script>
+  <script src="start.js"></script>
+</body>
+</html>

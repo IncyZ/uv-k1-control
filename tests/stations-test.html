@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Station list tests</title>
+<pre id="out"></pre>
+<div hidden id="page"></div>
+<script>
+const $ = id => document.getElementById(id), askTwice = () => {};
+for (const [id, tag = "div"] of [["listCount"], ["listLoad"], ["listClear"], ["listFile", "input"], ["homeForm", "form"], ["homeText", "input"], ["homeClear"], ["listStatus"]]) {
+  const element = document.createElement(tag);
+  element.id = id;
+  document.getElementById("page").append(element);
+}
+</script>
+<script src="../stations.js"></script>
+<script src="../my-stations.js"></script>
+<script>
+"use strict";
+let failed = 0;
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failed++;
+  $("out").textContent += `${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(actual)}`}\n`;
+}
+const fails = run => { try { run(); return ""; } catch (error) { return error.message; } };
+const file = (name, ...parts) => new File(parts, name);
+
+// A zip the way Excel makes one; stored: not packed.
+async function makeZip(files, stored = false) {
+  const text = new TextEncoder(), parts = [], index = [];
+  let at = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const raw = text.encode(content), id = text.encode(name);
+    const data = stored ? raw : new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+    const head = new DataView(new ArrayBuffer(30)), entry = new DataView(new ArrayBuffer(46));
+    head.setUint32(0, 0x04034b50, true); head.setUint16(8, stored ? 0 : 8, true); head.setUint16(26, id.length, true);
+    entry.setUint32(0, 0x02014b50, true); entry.setUint16(10, stored ? 0 : 8, true); entry.setUint32(20, data.length, true); entry.setUint32(24, raw.length, true); entry.setUint16(28, id.length, true); entry.setUint32(42, at, true);
+    parts.push(head, id, data); index.push(entry, id);
+    at += 30 + id.length + data.length;
+  }
+  const size = index.reduce((n, p) => n + p.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(10, index.length / 2, true); end.setUint32(12, size, true); end.setUint32(16, at, true);
+  return new Blob([...parts, ...index, end]);
+}
+
+const mine = [LIST_STORE, HOME_STORE].map(key => [key, localStorage.getItem(key)]);  // put back at the end
+(async () => {
+  localStorage.removeItem(LIST_STORE); localStorage.removeItem(HOME_STORE);
+  check("csv: quotes, line ends, byte order mark", readCsv('\uFEFFa,"b, ""c"""\r\n1,2\n'), [["a", 'b, "c"'], ["1", "2"]]);
+  check("csv: semicolons", readCsv("Name;Frequency\nA;118,1"), [["Name", "Frequency"], ["A", "118,1"]]);
+  check("list: the example file", rowsToList(readCsv("Frequency,Name,Place,Mode,Latitude,Longitude\n118.1,Test Tower,EXAMPLE-ON-SEA,AM,51.5,-0.1\n156.8,Channel 16,Nationwide,FM,,\n,No frequency,,,,\n145.5,,,,,")),
+    [[11810000, "Test Tower", "Example-On-Sea", 51.5, -0.1, "AM", "", 0], [15680000, "Channel 16", "", null, null, "FM", "", 1]]);
+  check("list: a title above the headings, repeater input", rowsToList([["My list"], ["", "Licence", "User", "Frequency", "Group", "TX/RX", "Mode"], ["", "X", "XX0XX A RV50", "145.0", "Ham", "T", "NFM"]]), [[14500000, "XX0XX A RV50", "", null, null, "NFM", "input", 0]]);
+  check("list: no headings", fails(() => rowsToList([["118.1", "Tower"]])).slice(0, 17), "No headings found");
+  check("place: ways to type it", ["51.5, -0.12", "51.5 -0.12", "51.5° N, 0.12° W", "-33.9;151.2"].map(readPlace), [[51.5, -0.12], [51.5, -0.12], [51.5, -0.12], [-33.9, 151.2]]);
+  check("place: mistakes", ["", "London", "95, 0", "51.5", "10, 200"].map(readPlace), [null, null, null, null, null]);
+  check("distance: London to Paris", Math.round(milesBetween([51.5074, -0.1278], [48.8566, 2.3522])), 213);
+  const list = [[200, "Far", "", 10, 10, "AM", "", 0], [100, "Later", "", null, null, "AM", "", 0], [200, "Near", "", 1, 1, "AM", "", 0], [200, "All", "", null, null, "AM", "", 1]];
+  check("stations: in order, nearest first", stationsFrom(list, [1, 1]).map(s => [s[1], s[3] === null ? null : Math.round(s[3])]), [["Later", null], ["All", -1], ["Near", 0], ["Far", 877]]);
+  check("stations: no location", stationsFrom(list, null).map(s => s[3]), [null, -1, null, null]);
+  const cell = (r, t) => `<c r="${r}" t="inlineStr"><is><t>${t}</t></is></c>`;
+  const inline = { "xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row>${cell("B1", "User")}${cell("D1", "Frequency")}</row><row>${cell("B2", "A &amp; B")}<c r="D2"><v>118.1</v></c></row></sheetData></worksheet>` };
+  const shared = { "xl/sharedStrings.xml": '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Name</t></si><si><r><t>Freq</t></r><r><t>uency</t></r></si><si><t>Tower</t></si></sst>',
+    "xl/worksheets/sheet1.xml": '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row><c r="A2" t="s"><v>2</v></c><c r="B2"><v>118.5</v></c></row></sheetData></worksheet>' };
+  check("excel: packed, text in the cells", await readXlsx(await (await makeZip(inline)).arrayBuffer()), [["", "User", "", "Frequency"], ["", "A & B", "", "118.1"]]);
+  check("excel: not packed, shared text", await readXlsx(await (await makeZip(shared, true)).arrayBuffer()), [["Name", "Frequency"], ["Tower", "118.5"]]);
+  check("files: added together, then nothing new", [await addLists([file("a.csv", "Name,Frequency\nA,118.1"), file("b.xlsx", await makeZip(shared))]), await addLists([file("a.csv", "Name,Frequency\nA,118.1")]), loadList().length], [2, 0, 2]);
+  check("files: a bad one is named and changes nothing", [await addLists([file("a.csv", "Name,Frequency\nNew,119"), file("bad.xlsx", "PK, but not a zip")]).catch(e => e.message), loadList().length], ["bad.xlsx: That isn't a working .xlsx file", 2]);
+  check("files: an empty one", (await addLists([file("e.csv", "")]).catch(e => e.message)).slice(0, 9), "e.csv: No");
+  localStorage.setItem(LIST_STORE, "{broken"); localStorage.setItem(HOME_STORE, '["x",1]');
+  check("stored: damaged", [loadList(), loadHome()], [[], null]);
+  localStorage.removeItem(LIST_STORE); localStorage.removeItem(HOME_STORE);
+  $("out").textContent += failed ? `\n${failed} FAILED` : "\nAll passed";
+})().catch(error => { $("out").textContent += `\nFAILED: ${error.stack}`; })
+  .finally(() => mine.forEach(([key, value]) => value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value)));
+</script>
+</html>

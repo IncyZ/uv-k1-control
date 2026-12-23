@@ -1,0 +1,16 @@
+name: Suggestion
+description: An idea that would make the page better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What were you trying to do, and what would make it easier? A drawing on a screenshot is welcome.
+    validations:
+      required: true
+  - type: input
+    id: use
+    attributes:
+      label: What do you mostly listen to?
+      placeholder: Amateur bands, marine, FM radio…

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>UV-K1 Control tests</title>
+<pre id="out"></pre>
+<script src="../protocol.js"></script>
+<script src="../fonts.js"></script>
+<script src="../text.js"></script>
+<script src="../spectrum.js"></script>
+<script src="../menu.js"></script>
+<script src="../paint.js"></script>
+<script src="screens.js"></script>
+<script src="meter.js"></script>
+<script src="menu-screen.js"></script>
+<script src="font-screen.js"></script>
+<script src="spectrum-screen.js"></script>
+<script src="../link.js"></script>
+<script src="../screen.js"></script>
+<script src="../tune.js"></script>
+<script src="fake-fm.js"></script>
+<script src="fake-radio.js"></script>
+<div hidden><div id="presets"></div><p id="presetStatus"></p><button id="presetDetails"></button><button id="restorePresets"></button><button id="lockTimed"></button><button id="lockKeep"></button><button id="clearLockouts"></button><button id="fileSave"></button><button id="fileLoad"></button><input id="fileChoice"><div id="fileAsk"><p id="fileText"></p><button id="fileAdd"></button><button id="fileReplace"></button><button id="fileCancel"></button></div><div id="lockouts"></div><ul id="lockoutList"></ul><div id="quick"></div><p id="quickStatus"></p><section id="bands" aria-label="Favourite bands"><div id="bandHead"><h2>Favourite bands</h2><button id="saveBand" class="radio primary" title="Saves what the spectrum shows now: range, step, FM or AM, bandwidth and squelch">Save band + settings</button></div><form id="bandForm" hidden><input id="bandName" autocomplete="off" maxlength="30" aria-label="Name for this band"><button class="primary">Save</button><button type="button" id="bandCancel">Cancel</button></form><p id="bandStatus" role="status"></p><button id="bandDetails" hidden>Save details</button><p id="bandHelp">Set the spectrum up how you like it, then click Save band + settings.</p><ul id="bandList" hidden></ul></section><button id="quickDetails"></button><section id="fm" aria-label="FM radio"><h2>FM radio</h2><div id="fmNow"><div><strong id="fmMhz">Off</strong><span id="fmName"></span></div><button id="fmPower" class="radio" title="F 0. While it is on, the radio plays only this">Turn on</button></div><div id="fmButtons"><button id="fmPrevious" class="radio" title="The station before this one in the list">◀ Previous</button><button id="fmSeek" class="radio" title="Looks for the next station up the band">Seek</button><button id="fmNext" class="radio" title="The station after this one in the list">Next ▶</button><button id="fmDown" class="radio playing" title="0.1 MHz down">− 0.1</button><button id="fmAdd" class="playing" title="Adds what is playing to the list">Add to list</button><button id="fmUp" class="radio playing" title="0.1 MHz up">+ 0.1</button></div><form id="fmTune"><input id="fmInput" inputmode="decimal" autocomplete="off" placeholder="Such as 95.5" aria-label="FM frequency in MHz"><button class="radio">Tune</button><button type="button" id="fmBand" class="radio" title="Sets the radio's FM band to 87.5–108 MHz">Set 87.5–108M</button></form><p id="fmStatus" role="status"></p><button id="fmDetails" hidden>Save details</button><div id="fmHead"><span id="fmCount"></span><button id="fmRead" class="radio" title="Adds the stations stored in the radio to this list">Read from radio</button><button id="fmScan" class="radio" title="The radio searches the whole band and stores what it finds">Scan &amp; store</button></div><ul id="fmList"></ul></section></div>
+<script>const $ = id => document.getElementById(id), link = { connected: false }, tuner = new Tuner(link), update = () => {};</script>
+<script src="../presets.js"></script>
+<script src="../quick.js"></script>
+<script src="../bands.js"></script>
+<script src="../fm-stations.js"></script>
+<script src="../fm.js"></script>
+<script src="../stations.js"></script>
+<script src="../names.js"></script>
+<script src="../lockout.js"></script>
+<script src="../settings.js"></script>
+<script>
+"use strict";
+const out = document.getElementById("out");
+let failed = 0;
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failed++;
+  out.textContent += `${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(actual)}`}\n`;
+}
+const packet = (type, payload, marker = 0xF0) =>
+  [marker, 0xAA, 0x55, type, payload.length >> 8, payload.length & 255, ...payload, 0x0A];
+
+check("short key", [...keyPacket(KEY.MENU)], [0xAA, 0x55, 3, 0x0A]);
+check("long key", [...keyPacket(KEY.N0, true)], [0xAA, 0x55, 4, 0]);
+
+// The payload holds a fake header to check it is not mistaken for one.
+const chunk = [0xAA, 0x55, 2, 0, 0, 0x0A, 1, 2];
+const one = new FrameDecoder();
+const frames = packet(2, [5, ...chunk], 0xF2).flatMap(b => one.feed(new Uint8Array([b])));
+check("byte by byte: one frame", frames.length, 1);
+check("byte by byte: flags", frames[0]?.flags, 2);
+check("byte by byte: chunk", [...(frames[0]?.screen.slice(40, 48) ?? [])], chunk);
+
+const junk = [0, 0xAA, 0x55, 0xFF, 0xFF, 0xFF, 1, 2, 3];
+const data = new Uint8Array([...junk, ...packet(1, Array(1024).fill(0)), ...packet(2, [], 0xF4)]);
+check("recovers after junk", new FrameDecoder().feed(data).map(f => f.flags), [0, 4]);
+
+const screen = new Uint8Array(1024);
+screen[16] = 2;
+const partial = new FrameDecoder();
+partial.feed(new Uint8Array(packet(2, [5, ...chunk])));
+const before = partial.missing.size;
+partial.feed(new Uint8Array(packet(1, Array(1024).fill(0))));
+check("knows which parts are missing", [before, partial.missing.size], [127, 0]);
+
+check("pixel order", [pixelOn(screen, 1, 1), pixelOn(screen, 6, 1)], [1, 0]);
+
+const EXPECTED = {
+  normal: ["00", "12.50K", "12.50K", "144.931", "145.500", "25", "95%", "CL", "CM", "F3", "F3", "FM", "FM", "LOW1", "LOW1", "SQL1", "WIDE", "WIDE", "XB"],
+  spectrum: ["12.50k", "12.5k", "128x", "144.13125", "144.94375", "145.73125", "A:STRG >", "FM", "±800.00k"],
+  entry: ["A:STRG >"],
+  menu1: ["01/10", "21", "95%", "All", "CL", "Channels", "MENU", "Scan", "items"],
+  menu3: ["03/10", "09", "94%", "CL", "Keys", "MENU", "Power", "Scan", "items"],
+};
+const real = name => Uint8Array.from(atob(SCREENS[name]), c => c.charCodeAt(0));
+const texts = name => findText(real(name)).runs.map(r => r.text).sort();
+for (const name of ["normal", "spectrum", "entry", "menu1", "menu3"]) check(`text: ${name}`, texts(name), EXPECTED[name] ?? []);
+
+const shapesOn = screen => findShapes(findText(screen)).shapes;
+const battery = screen => shapesOn(screen).filter(s => s.type === "battery").map(s => [s.percent, Math.round(s.level)]);
+check("battery", ["normal", "menu3"].map(n => battery(real(n))), [[[95, 95]], [[94, 94]]]);
+const spectrumBattery = shapesOn(real("spectrum")).find(s => s.type === "battery");
+check("spectrum battery: same place, 95% or more", [spectrumBattery.x, spectrumBattery.width, spectrumBattery.range], [101, 26.5, [95, 100]]);
+const stored = localStorage.getItem(PERCENT_STORE);
+const settled = (last, range) => { lastPercent = last; const s = settleBattery({ percent: null, level: 0, range, room: true }); return [s.percent, s.about]; };
+check("spectrum battery: percentage", [settled(92, [84, 94]), settled(96, [84, 94]), settled(60, [84, 94]), settled(NaN, [84, 94])],
+  [[92, false], [94, false], [84, false], [89, true]]);
+const steps = p => Math.floor((p + 5) * 9 / 100);
+const barFor = p => { const s = Uint8Array.from(real("spectrum")); for (let x = 118; x < 128; x++) for (const y of [2, 3, 4]) { const i = y * 16 + (x >> 3), bit = 1 << (x & 7); s[i] = 127 - x <= steps(p) || (x === 127) ? s[i] | bit : s[i] & ~bit; } return s; };
+check("spectrum battery: every percentage fits its step", Array.from({ length: 101 }, (_, p) => p).filter(p => {
+  const [low, high] = shapesOn(barFor(p)).find(s => s.type === "battery").range;
+  return p < low || p > high || high - low > 11;
+}), []);
+if (stored === null) localStorage.removeItem(PERCENT_STORE); else localStorage.setItem(PERCENT_STORE, stored);
+check("percentage isn't shown twice", findShapes(findText(real("normal"))).runs.some(r => r.text.includes("%")), false);
+check("normal screen: arrows and labels", ["arrow", "label"].map(t => shapesOn(real("normal")).filter(s => s.type === t).length), [1, 2]);
+for (const classic of [false, true]) {
+  const meter = findShapes(findText(meterScreen(classic)));
+  const bars = meter.shapes.filter(s => s.type === "bar");
+  check(`signal bars${classic ? ", classic" : ""}`, [bars.length, bars.filter(b => b.hollow).length], [10, 1]);
+  check(`bar colours${classic ? ", classic" : ""}`, [bars[0].colour, bars[5].colour, bars[9].colour], [METER_COLOURS[0], METER_COLOURS[5], METER_COLOURS[5]]);
+  check(`padlocks and >>${classic ? ", classic" : ""}`, ["padlock", "chevrons"].map(t => meter.shapes.filter(s => s.type === t).length), [2, 1]);
+  check(`signal text${classic ? ", classic" : ""}`, ["-80 dBm", "+13"].every(t => meter.runs.some(r => r.text.trim() === t)), true);
+  check(`nothing left over in the meter${classic ? ", classic" : ""}`, meter.pixels.subarray(32 * WIDTH, 40 * WIDTH).some(Boolean), false);
+}
+
+const graphOf = screen => { const found = findShapes(findText(screen)); return { graph: found.shapes.find(s => s.type === "spectrum"), left: found.pixels.reduce((a, b) => a + b, 0) }; };
+SPECTRUM_CASES.forEach((wanted, i) => {
+  const { screen, crests } = spectrumScreen(wanted);
+  const { graph, left } = graphOf(screen);
+  check(`spectrum ${i + 1}: squelch, marker, scale`, [graph?.squelch, graph?.marker, graph?.centre], [wanted.squelch, wanted.marker, wanted.centre]);
+  // A held peak just above the trace may be taken for it, so allow two rows.
+  check(`spectrum ${i + 1}: trace`, crests.flatMap((y, x) => graph.tops[x] <= y && graph.tops[x] >= y - 2 ? [] : [[x, y, graph.tops[x]]]), []);
+  check(`spectrum ${i + 1}: held peaks`, graph.holds.slice(60, 76).every((y, k) => y !== null && Math.abs(y - wanted.holds[60 + k]) <= 2), true);
+  check(`spectrum ${i + 1}: every dot explained`, left, 0);
+});
+const noisy = graphOf(spectrumScreen(NOISY_CASE).screen);
+check("noisy spectrum: squelch found among the noise, no dots left", [noisy.graph.squelch, noisy.left], [41, 0]);
+// The radio leaves out the line's dots near the trace and near the held peaks, so it is found from what is left.
+const lineAt = screen => { lastSquelch.at = -Infinity; return graphOf(screen).graph.squelch; };
+for (const smooth of [false, true]) for (const noise of [2, 7]) {
+  const missed = [], invented = [];
+  for (let y = 18; y < 38; y++) for (const f of spectrumSweeps({ seed: 977 + y, squelch: y, noise, smooth, sweeps: 40 }).slice(-2)) {
+    if (f.dots >= 16 && lineAt(f.screen) !== y) missed.push(y);
+    if (lineAt(f.without) !== null) invented.push(y);
+  }
+  check(`squelch line found on every row${smooth ? ", automatic" : ""}, noise ${noise}`, [missed, invented], [[], []]);
+}
+check("squelch status", ["A:NORM >", "A:STRG <", "M -120/-110", "M --/-110", "M -120/--", "M -121/-122"].map(text => { noiseFloor.dbm = null; return squelchStatus([{ x: 0, y: 1, text }]); }),
+  [{ auto: true, above: 8 }, { auto: true, above: 5 }, { auto: false, above: 10 }, { auto: false, above: 0 }, null, { auto: false, above: 0 }]);
+check("squelch line hidden in the noise is still drawn", (() => {
+  const rows = above => { lastSquelch = { row: null, at: -Infinity }; return spectrumSweeps({ seed: 31, squelch: 46, noise: 6, sweeps: 30 }).map(f => findSpectrum((x, y) => pixelOn(f.screen, x, y),
+    (x, page) => [0, 1, 2, 3, 4, 5, 6, 7].reduce((bits, i) => bits | pixelOn(f.screen, x, page * 8 + i) << i, 0), () => {}, above).squelch); };
+  const auto = rows({ auto: true, above: 8 }), noise = rows({ auto: false, above: 0 });
+  return [auto.includes(null), noise.includes(null), noise.at(-1) >= 45];
+})(), [false, false, true]);
+check("squelch line stays when noise hides most of it", (() => {
+  const at = spectrumSweeps({ seed: 5, squelch: 30, sweeps: 1 })[0].screen, few = at.slice();
+  for (let x = 6; x < 128; x++) few[30 * 16 + (x >> 3)] &= ~(1 << (x & 7));
+  lineAt(at);
+  const kept = graphOf(few).graph.squelch;
+  return [kept, lineAt(few)];
+})(), [30, null]);
+check("noisy spectrum: no breaks in the trace", [noisy.graph.tops.includes(null), bridge(noisy.graph.tops).includes(null)], [true, false]);
+check("only short gaps are joined", [bridge([null, 40, null, null, 46, null]), bridge([40, ...Array(9).fill(null), 40]).includes(null)], [[null, 40, 42, 44, 46, null], true]);
+const PEAK_CASE = { tops: Array.from({ length: 128 }, (_, x) => Math.round(45 - hump(x, 16, 28, 1.2) - hump(x, 118, 28, 1.2))), squelch: null, marker: 16 };
+PEAK_CASE.holds = PEAK_CASE.tops;
+function labelledScreen(step, listen) {
+  const { screen } = spectrumScreen(PEAK_CASE), pen = fakePen(screen);
+  pen.tiny("128x", 0, 9); pen.tiny(step, 0, 15); pen.tiny(listen.padStart(5), 108, 15);
+  return screen;
+}
+for (const step of SIDE_LABELS[0].texts) for (const listen of ["25k", "12.5k", "6.25k"]) {
+  const screen = labelledScreen(step, listen), found = findShapes(findText(screen)), read = readSpectrum(screen);
+  check(`labels under strong signals: ${step} ${listen}`, [step, listen].map(t => found.runs.some(r => r.y === 15 && r.text.trim() === t)).concat(`${read.step}k`, `${read.listen}k`, found.pixels.subarray(15 * WIDTH, 21 * WIDTH).some(Boolean)), [true, true, step, listen, false]);
+}
+const captured = graphOf(real("spectrum"));
+check("captured spectrum", [captured.graph.squelch, captured.graph.marker, captured.graph.tops[16], captured.graph.holds[16], captured.left], [27, 65, 38, 36, 0]);
+[[62, 80, 5, -117], [118, 30, 9, -60], [0, 45, 0, -150], [37, null, 3, -129]].forEach(([value, squelch, strength, dbm]) => {
+  const found = findShapes(findText(closeUpScreen({ value, squelch, strength, dbm })));
+  const level = found.shapes.find(s => s.type === "level");
+  check(`close-up S${strength}: level, squelch, strength`, [level?.value, level?.squelch, level?.strength], [value, squelch, strength]);
+  check(`close-up S${strength}: text`, found.runs.map(r => r.text).sort(), [`S: ${strength}`, `${dbm} dBm`, "LNAs", "0dB", "LNA", "-4dB", "PGA", "-6dB"].sort());
+  check(`close-up S${strength}: selected setting`, found.shapes.filter(s => s.type === "label").map(s => [s.x, s.y, s.width, s.height]), [[34, 40, 30, 16]]);
+  check(`close-up S${strength}: every dot explained`, found.pixels.some(Boolean), false);
+});
+check("no graph on other screens", ["normal", "entry", "menu1"].some(n => graphOf(real(n)).graph), false);
+
+for (const name of ["menu1", "menu3"]) {
+  const found = findShapes(findText(real(name)));
+  check(`${name}: lines`, found.shapes.filter(s => s.type === "menu").map(s => s.separator), [64]);
+  check(`${name}: names lined up`, found.runs.filter(r => r.align === "left").length, 3);
+  check(`${name}: every dot explained`, found.pixels.some(Boolean), false);
+}
+for (const [filled, level] of [[1, 0], [33, 0.5], [65, 1]]) {
+  const found = findShapes(findText(sliderScreen(filled)));
+  check(`slider at ${level}`, found.shapes.filter(s => s.type === "slider").map(s => s.level), [level]);
+  check(`slider at ${level}: text`, found.runs.map(r => r.text).sort(), ["04/06", "32", "SetVol"]);
+  check(`slider at ${level}: every dot explained`, found.pixels.some(Boolean), false);
+}
+for (const [name, cursor] of [["Heathrow  ", 3], ["gjpqy_,$;Q", 0], ["gjpqy_,$;Q", 5], ["TWR 118.50", 9], ["          ", 0], ["jumping 01", 6]]) {
+  const found = findShapes(findText(editorScreen(name, cursor)));
+  const shown = Array(10).fill(" ");
+  for (const run of found.runs) if (run.y === 26 && run.x >= 50) shown[(run.x - 50) / 8] = run.text;
+  check(`editing "${name}" at ${cursor}`, [shown.join(""), found.shapes.find(s => s.type === "editor")?.cursor, found.pixels.some(Boolean)], [name, cursor, false]);
+}
+const letters = Object.keys(MEDIUM).join("").replace(/\uFFFD/g, "").padEnd(100, " ").match(/.{10}/g);
+const misread = letters.filter(name => findText(editorScreen(name, 9)).runs.filter(r => r.y === 26 && r.x >= 50).map(r => r.text).join("") !== name.trim());
+check("every letter can be edited", misread, []);
+check("no editor on other menus", ["menu1", "menu3"].some(n => shapesOn(real(n)).some(s => s.type === "editor")), false);
+for (let style = 0; style < 3; style++) for (let set = 0; set < 4; set++) {
+  const shown = findText(fontScreen(style, set)), name = `font ${style * 4 + set + 1}`;
+  check(`${name}: text`, shown.runs.map(r => r.text).sort(), ["00", "145.500", "236.789", "25", "Boxer 1", "Tower Ky 9", "Wide SQL1"]);
+  check(`${name}: every dot explained`, shown.pixels.some(Boolean), false);
+  check(`${name}: seven segments`, shown.runs.filter(r => r.segments).length, set === 2 ? 2 : 0);
+  const sample = findShapes(findText(fontScreen(style, set, { menu: true })));
+  check(`${name}: font setting`, [sample.pixels.some(Boolean), sample.runs.filter(r => r.x >= 50).sort((a, b) => a.y - b.y || a.x - b.x).map(r => r.text).join("").replace(/ /g, "")], [false, "Font7ABCDabcd01234"]);
+  check(`${name}: font setting title in one piece`, sample.runs.filter(r => r.x < 48).map(r => r.text).sort(), ["10/12", "SetFnt"]);
+}
+check("no menu on other screens", ["normal", "spectrum", "entry"].some(n => shapesOn(real(n)).some(s => s.type === "menu")), false);
+
+const noise = Uint8Array.from({ length: SCREEN_BYTES }, (_, i) => (i * 7919 ^ i >> 3) * 31 & 255);
+check("no text in random dots", findText(noise).runs.map(r => r.text), []);
+check("no shapes in random dots", shapesOn(noise).length, 0);
+check("0 and O by context", [["0O", "N"], ["1", "0O"], ["0O", "0O"]].map(settle), ["ON", "10", "00"]);
+
+
+check("arrow, close-up and spectrum on captured screens", ["normal", "menu1", "spectrum"].map(n => [arrowPage(real(n)), isSpectrum(real(n)), isCloseUp(real(n))]),
+  [[5, false, false], [null, false, false], [null, true, false]]);
+check("reading the captured spectrum", readSpectrum(real("spectrum")), { count: 128, step: "12.50", mode: "FM", listen: "12.5", start: "144.13125", end: "145.73125", jump: "800.00", peak: "144.94375" });
+check("squelch on the captured spectrum", spectrumSquelch(real("spectrum")), { auto: true, sense: "STRG" });
+check("reading the captured frequency entry", ["entry", "spectrum", "normal"].map(n => readSpectrumEntry(real(n))), ["----------", null, null]);
+
+// The presets against the table they were made from.
+const TABLE = [
+  ["2 m amateur", 144.2, 145.8, 128, 12.5, "FM", "12.5"], ["70 cm amateur", 433, 434.6, 128, 12.5, "FM"],
+  ["4 m amateur", 70, 70.4, 64, 6.25, "FM"], ["Marine ships", 156, 157.6, 128, 12.5, "FM", "25"],
+  ["Marine coast", 160.6, 162.2, 64, 25, "FM"], ["PMR446", 446, 446.2, 32, 6.25, "FM"],
+  ["Weather sats", 137, 137.8, 128, 6.25, "FM", "25"], ["Mil air UHF", 240, 243.2, 128, 25, "AM"],
+  ["CB 27 MHz", 27.6, 28, 64, 6.25, "FM"],
+];
+check("presets: names and ranges", PRESETS.map(p => [p.name, ...presetRange(p).split("–").map(Number)]), TABLE.map(t => t.slice(0, 3)));
+
+const LISTED = [
+  [11905000, "Far Tower", "Aberdeen", 433, "AM", ""], [11905000, "Everywhere Control", "", -1, "AM", ""], [11905000, "Near Radar", "Near Town", 1.4, "AM", ""],
+  [11905833, "Next Channel", "Oxford", 80, "AM", ""], [14570000, "GB3NEAR A RV56", "Hilltop", 17.4, "NFM", ""], [14570000, "GB3FAR A RV56", "Buxton", 150, "NFM", ""],
+  [15680000, "Marine Channel 16", "", -1, "FM", ""], [15680000, "No Place", "", null, "FM", ""], [15680000, "Sailing Club", "Weymouth", 24.5, "FM", ""],
+];
+const namesOn = (...query) => stationsOn(...query, LISTED).map(s => s.name);
+check("names: airband, near then UK-wide then far", namesOn(11905000, "AM", 625), ["Near Radar", "Everywhere Control", "Far Tower"]);
+check("names: the next channel only when the step can't tell them apart", namesOn(11905000, "AM", 2500).at(-1), "Next Channel");
+check("names: amateur, nearest first", namesOn(14570000, "FM", 1250), ["GB3NEAR", "GB3FAR"]);
+check("names: marine, channel name first, unknown places last", namesOn(15680000, "FM", 1250), ["Marine Channel 16", "Sailing Club", "No Place"]);
+check("names: AM and FM kept apart", [namesOn(14570000, "AM", 1250), namesOn(14570000, "USB", 1250).length], [[], 2]);
+check("names: nothing listed", namesOn(13000000, "AM", 625), []);
+check("names: your lists are in order", STATIONS.every((s, i) => !i || STATIONS[i - 1][0] <= s[0]), true);
+check("names: details", [stationDetail({ place: "Near Town", miles: 1.4, mode: "AM", name: "" }), stationDetail({ place: "Mere", miles: 21.6, mode: "DMR", name: "GB3JB A/DMR", input: true }), stationDetail({ place: "", miles: -1, mode: "DMR", name: "X" })],
+  ["Near Town · 1.4 miles", "Mere · 22 miles · repeater input", "UK-wide · DMR digital"]);
+check("names: without the frequency, unless it isn't the one listed", [["London Control (S23 Bristol) 134.755", 13475000], ["Wesham Ops 131.960", 13144167], ["GB3NEAR A RV56", 14570000]].map(n => plainName(...n)), ["London Control (S23 Bristol)", "Wesham Ops 131.960", "GB3NEAR"]);
+check("names: amateur, only the call sign", ["GB3BC A RV60", "GB3BG A/DMR RV60", "GB3IM-S A RU250", "2E0CJT DMR RU732", "GB7BL A/DMR/YSF/P25/NXDN RU774", "MB0SWC DMR", "G3YPP A", "ISS Voice", "Marine Channel 16"].map(n => plainName(n, 14575000)),
+  ["GB3BC", "GB3BG", "GB3IM-S", "2E0CJT", "GB7BL", "MB0SWC", "G3YPP", "ISS Voice", "Marine Channel 16"]);
+check("names: every amateur entry in your lists is shortened", STATIONS.filter(s => / R[UV]\d+$/.test(plainName(s[1], s[0]))).map(s => s[1]), []);
+check("names: a mixed analogue and DMR repeater isn't called digital", stationsOn(14575000, "FM", 1250).filter(s => s.fullName.includes("A/") && stationDetail(s).includes("digital")).length, 0);
+check("names: doubled words once", ["Manchester Manchester Radar 118.580", "Cardiff Cardiff CTA1-8", "Barry Barrymore"].map(n => plainName(n, 11858000)), ["Manchester Radar", "Cardiff CTA1-8", "Barry Barrymore"]);
+check("spectrum: big frequency is central, and still read", (screen => [findShapes(findText(screen)).runs.filter(r => r.text.trim() === "144.94375").map(r => r.x + r.width / 2), readSpectrum(screen).peak])(real("spectrum")), [[64], "144.94375"]);
+const sites = (...list) => mergeSites(list.map(([name, place, miles]) => ({ units: 13552500, mode: "AM", input: false, name, place, miles }))).map(s => [s.name, sitesDetail(s)]);
+check("names: one line for each name", sites(["Borders", "", -1], ["Borders", "Lowther Hill", 311], ["Other", "Near Town", 1.4], ["Borders", "Tiree", 423]), [["Borders", "UK-wide · Lowther Hill, Tiree"], ["Other", "Near Town · 1.4 miles"]]);
+check("names: many places", sites(...["A", "B", "C", "D", "E"].map(p => ["Club", p, 9])), [["Club", "A, B, C and 2 more"]]);
+
+const LOCKED = [{ units: 11905000, until: null }, { units: 14570000, until: Date.now() - 1 }, { units: 12500000, until: Date.now() + 60000 }];
+const lockedAt = (...query) => lockoutFor(...query, LOCKED)?.units ?? null;
+check("lockout: the same frequency, or half a step away", [lockedAt(11905000, 833), lockedAt(11905400, 833), lockedAt(12500000, 1250)], [11905000, 11905000, 12500000]);
+check("lockout: not the next channel, nor one whose time is up", [lockedAt(11905833, 833), lockedAt(11904167, 833), lockedAt(14570000, 1250)], [null, null, null]);
+check("lockout: time left", [lockoutTime({ until: null }), lockoutTime({ until: 600000 }, 0), lockoutTime({ until: 600000 }, 599000)], ["until you remove it", "10 min left", "1 min left"]);
+
+// The cases that press keys run side by side, but only this many at once: with all of them the page
+// falls behind and the key timings slip, which a real page with its one radio never does.
+let free = 30;
+const queue = [];
+// tests.html#1 runs only every third case of those that take time, #2 and #3 the others; check.py runs them side by side.
+const part = Number(location.hash.slice(1)), SKIPPED = Symbol("another part's");
+let cases = 0, ran = 0;
+const startedAt = performance.now();
+const slot = async () => { if (part && ++cases % 3 !== part - 1) throw SKIPPED; ran++; if (free) free--; else await new Promise(go => queue.push(go)); };
+const leave = () => { if (queue.length) queue.shift()(); else free++; };
+
+async function clearCase(name, options) {
+  await slot();
+  const radio = new FakeRadio({ view: "spectrum", ...options });
+  radio.skipped.add("119.05000");
+  const before = JSON.stringify(radio.settings), ok = await new Tuner(radio).clearSkipped();
+  await sleep(2000);  // for a key that is still on its way
+  leave();
+  return () => check(`lockout: cleared on the radio, ${name}`, [ok, radio.skipped.size, JSON.stringify(radio.settings) === before], [true, 0, true]);
+}
+
+check("quick: captured screens", ["normal", "spectrum", "entry", "menu1", "menu3"].map(n => whichScreen(real(n))), ["main", "spectrum", "entry", "categories", "categories"]);
+check("quick: captured main screen", [squelchLevel(real("normal")), vfoLabel(real("normal")), isLocked(real("normal")), isScanning(real("normal")), lightState(real("normal")), vfoShown(real("normal"))], [1, "F3", false, false, "normal", 5]);
+const BAND = squelch => ({ name: "Mine", from: "134.575", count: 128, step: "6.25", mode: "AM", listen: "25", squelch: squelch });
+const resizeCase = (...changes) => k => k.resize(() => { const [what, by] = changes.shift() ?? []; return what ? { what, by } : null; });
+const middleOf = r => r.start + (r.step < 4 ? 0 : (64 >> r.countIndex) * FAKE_STEPS[r.step]);
+const squelchCase = (...changes) => k => k.shiftSquelch(() => changes.shift() ?? 0);
+const moveCase = (...clicks) => k => k.move(() => clicks.shift() ?? 0);
+async function quickCase(name, options, action, wanted) {
+  await slot();
+  const radio = new FakeRadio(options), tuner = new Tuner(radio), keys = new QuickKeys(tuner);
+  const result = await tuner.run(() => action(keys));
+  await sleep(200);
+  leave();
+  const got = wanted(radio, result);
+  return () => check(`quick: ${name}${got.every(Boolean) ? "" : ` (${result.text}; ${radio.view}; keys ${radio.log})`}`, got, got.map(() => true));
+}
+const pressButton = name => QUICK_BUTTONS.find(b => b[0] === name)[3];
+check("quick: captured main screen's step and bandwidth", mainSettings(real("normal")), { step: "12.50", listen: "25" });
+const AIR_VFO = { mhz: 135.1, step: "8.33K", width: "WIDE", mode: 1 }, OPENED = { countIndex: 1, step: 8, width: 1 };
+// [name, options, count, step, mode, listening width, left edge]
+const follows = (name, options, ...wanted) => quickCase(`spectrum follows the main screen: ${name}`, { ...OPENED, ...options }, pressButton("Spectrum"),
+  (r, s) => { const g = r.settings; return [s.ok, r.view === "spectrum", ...[g.count, g.step, g.mode, g.width, Math.round(g.start * 1e5)].map((v, i) => v === wanted[i])]; });
+const PLACES = ["main", "categories", "list", "setting", "spectrum", "closeup", "entry", "fm", "finder"];
+const quickCases = () => [
+  ...PLACES.map(view => quickCase(`main screen from ${view}`, { view, gainMenu: view === "closeup", entry: view === "entry" ? "145." : "" }, pressButton("Main screen"), (r, s) => [s.ok, r.view === "main", !r.saves])),
+  ...PLACES.map(view => quickCase(`spectrum from ${view}`, { view }, pressButton("Spectrum"), (r, s) => [s.ok, r.view === "spectrum"])),
+  ...[0, 1].flatMap(vfo => [0, 2].map(rxMode => follows(`airband, arrow ${vfo}, mode ${rxMode}`, { main: AIR_VFO, vfo, rxMode }, 128, 8.33, "AM", "25", 13456688))),
+  follows("airband with another step and FM set", { main: { ...AIR_VFO, step: "12.50K", width: "NAR", mode: 0 } }, 128, 8.33, "AM", "25", 13456688),
+  follows("2 m", { main: { mhz: 145.5, step: "12.50K", width: "NAR", mode: 0 } }, 128, 12.5, "FM", "12.5", 14470000),
+  follows("a step the spectrum lacks", { main: { mhz: 145.5, step: "9.00K", width: "WIDE", mode: 0 } }, 128, 8.33, "FM", "25", 14496688),
+  follows("a very fine step", { main: { mhz: 145.5, step: "0.10K", width: "WIDE", mode: 2 } }, 128, 2.5, "USB", "25", 14534000),
+  follows("a tone instead of the step", { main: { mhz: 145.5, step: "88.5", width: "WIDE", mode: 0 } }, 128, 10, "FM", "25", 14486000),
+  follows("the spectrum had a very fine step", { main: AIR_VFO, step: 2 }, 128, 8.33, "AM", "25", 13456688),
+  follows("already on the spectrum", { main: AIR_VFO, view: "spectrum" }, 128, 8.33, "AM", "25", 13456688),
+  ...[3, 4, 6, 9].flatMap(n => [{ lose: [n] }, { late: n }]).map(fault => follows(`key ${JSON.stringify(fault)}`, { main: AIR_VFO, ...fault }, 128, 8.33, "AM", "25", 13456688)),
+  ...["main", "setting", "spectrum"].map(view => quickCase(`menu from ${view}`, { view }, pressButton("Menu"), (r, s) => [s.ok, r.view === "categories"])),
+  ...["Single VFO", "Dual watch", "Cross band"].flatMap((name, mode) => [0, 1, 2, 3, 5].map(rxMode =>
+    quickCase(`${name} from mode ${rxMode}`, { rxMode }, pressButton(name), (r, s) => [s.ok, r.rxMode === mode, r.view === "main", r.saves === (rxMode === mode ? 0 : 1)]))),
+  ...[1, 2, 3, 4, 5, 6].flatMap(n => [{ lose: [n] }, { late: n }]).map(fault => quickCase(`Single VFO, key ${JSON.stringify(fault)}`, fault, pressButton("Single VFO"), (r, s) => [s.ok, r.rxMode === 0, r.view === "main", r.saves <= 2])),
+  quickCase("RxMode somewhere else in the menu: nothing saved", { rxItem: 40 }, pressButton("Single VFO"), (r, s) => [!s.ok, r.rxMode === 2, !r.saves, r.view === "main"]),
+  quickCase("to a channel", { channels: true }, pressButton("Freq / Channel"), (r, s) => [s.ok, r.channel]),
+  quickCase("no channels saved", {}, pressButton("Freq / Channel"), (r, s) => [!s.ok, s.text.includes("no saved channels")]),
+  ...[0, 1].flatMap(vfo => [0, 2].map(rxMode => quickCase(`swap from ${vfo}, mode ${rxMode}`, { vfo, rxMode }, pressButton("Swap A / B"), (r, s) => [s.ok, r.vfo === 1 - vfo]))),
+  quickCase("scan on and off", {}, async q => { await q.scan(); const on = q.tuner.link.scanning; await q.scan(); return on ? "on" : "off"; }, (r, s) => [s.ok, s.text === "on", !r.scanning]),
+  quickCase("lock and unlock", {}, async q => { await q.lock(); const on = q.tuner.link.locked; await q.lock(); return on ? "on" : "off"; }, (r, s) => [s.ok, s.text === "on", !r.locked]),
+  quickCase("locked radio: says so", { locked: true }, pressButton("Menu"), (r, s) => [!s.ok, s.text.includes("locked"), !r.log.length]),
+  quickCase("FM radio", {}, pressButton("FM radio"), (r, s) => [s.ok, r.view === "fm"]),
+  quickCase("FM app missing", { app: false }, pressButton("FM radio"), (r, s) => [!s.ok, r.view === "main"]),
+  quickCase("find signal", { view: "spectrum" }, pressButton("Find signal"), (r, s) => [s.ok, r.view === "finder"]),
+  ...[false, true].flatMap(flipped => [["Squelch +", 5], ["Squelch −", 3]].map(([name, squelch]) => quickCase(`${name}${flipped ? ", arrows swapped" : ""}`, { squelch: 4, flipped }, pressButton(name), (r, s) => [s.ok, r.squelch === squelch]))),
+  quickCase("squelch at its limit", { squelch: 9 }, pressButton("Squelch +"), (r, s) => [s.ok, !r.log.length]),
+  quickCase("squelch on an automatic spectrum", { view: "spectrum" }, pressButton("Squelch −"), (r, s) => [s.ok, r.auto, r.sense === 2, r.view === "spectrum"]),
+  quickCase("squelch + on a manual spectrum", { view: "spectrum", auto: false }, pressButton("Squelch +"), (r, s) => [s.ok, !r.auto, r.level === -119]),
+  ...[{}, { lose: [2] }, { late: 2 }].map(fault => quickCase(`squelch line, clicks add up ${JSON.stringify(fault)}`, { view: "spectrum", auto: false, ...fault }, squelchCase(5, -1), (r, s) => [s.ok, r.level === -118])),
+  quickCase("squelch line at the noise", { view: "spectrum", auto: false, floor: -123 }, squelchCase(-5), (r, s) => [s.ok, r.level === -123, s.text.includes("as low as")]),
+  quickCase("squelch line, none yet", { view: "spectrum", auto: false, noLine: true }, squelchCase(1), (r, s) => [s.ok, !r.auto, r.level === -121]),
+  quickCase("automatic squelch, furthest already", { view: "spectrum", sense: 0 }, squelchCase(5), (r, s) => [s.ok, r.sense === 0, !r.log.length, s.text.includes("manual")]),
+  ...[[1, {}, 85000], [-1, {}, 75000], [1, { lose: [1] }, 85000], [1, { step: 3, jump: 6400, start: 14500000 }, 6800], [1, { jump: 200000 }, 200000], [-1, { jump: 10000 }, 10000]].map(([by, o, jump]) =>
+    quickCase(`jump size ${by} ${JSON.stringify(o)}`, { view: "spectrum", step: 9, jump: 80000, ...o }, k => k.jumpSize(by), (r, s) => [s.ok, r.jump === jump])),
+  ...[{}, { lose: [1] }, { late: 1 }, { auto: false }, { auto: false, lose: [1] }].map(o => quickCase(`Auto / Manual ${JSON.stringify(o)}`, { view: "spectrum", ...o }, pressButton("Auto / Manual"), (r, s) => [s.ok, r.view === "spectrum", r.auto === (o.auto === false), s.text.startsWith(r.auto ? "Automatic" : "Manual")])),
+  quickCase("read a band, automatic", { view: "spectrum", countIndex: 0, step: 6, mode: 1, start: 13457500, sense: 2 }, async k => JSON.stringify(await k.readBand()), (r, s) => [s.ok, s.text === '{"from":"134.575","count":128,"step":"6.25","mode":"AM","listen":"25","squelch":{"auto":true,"sense":"STRG"}}', r.log.length === 0]),
+  quickCase("read a band, whole MHz, manual", { view: "spectrum", start: 14400000, auto: false, level: -110 }, async k => JSON.stringify(await k.readBand()), (r, s) => [s.ok, s.text.includes('"from":"144.0"'), s.text.includes('{"auto":false,"level":-110}'), r.log.length === 0]),
+  quickCase("read a band, manual with no line", { view: "spectrum", auto: false, noLine: true }, async k => JSON.stringify(await k.readBand()), (r, s) => [s.ok, s.text.includes('"level":-122')]),
+  quickCase("read a band from the main screen", {}, async k => JSON.stringify(await k.readBand()), (r, s) => [s.ok, r.view === "spectrum"]),
+  quickCase("read a band, very fine steps", { view: "spectrum", step: 1 }, k => k.readBand(), (r, s) => [!s.ok, s.text.includes("2.5k")]),
+  ...[[-1e5, 14313125], [5e4, 14463125], [1e4, 14423125]].map(([by, start]) => quickCase(`move ${by / 1e5} MHz`, { view: "spectrum", start: 14413125 }, moveCase(by), (r, s) => [s.ok, r.start === start, r.view === "spectrum"])),
+  ...[["count", -1, "count", 32], ["count", 1, "count", 128], ["step", 1, "step", 20], ["step", -1, "step", 12.5], ["mode", 1, "mode", "AM"], ["listen", -1, "width", "12.5"]].flatMap(([what, by, shown, value]) =>
+    [{}, { lose: [1] }, { late: 1 }].map(fault => quickCase(`${what} ${by} ${JSON.stringify(fault)}`, { view: "spectrum", countIndex: 1, step: 10, ...fault }, k => k.nudge(what, by), (r, s) => [s.ok, r.settings[shown] === value, r.view === "spectrum"]))),
+  quickCase("USB goes round to FM", { view: "spectrum", mode: 2 }, k => k.nudge("mode", 1), (r, s) => [s.ok, r.settings.mode === "FM"]),
+  ...[["count", 1, { countIndex: 0 }], ["step", 1, { step: 14 }], ["step", -1, { step: 0 }], ["listen", 1, {}]].map(([what, by, o]) => quickCase(`${what} ${by} at its limit`, { view: "spectrum", ...o }, k => k.nudge(what, by), (r, s) => [s.ok, r.log.length === 0])),
+  quickCase("move, clicks while moving add up", { view: "spectrum", start: 14413125 }, moveCase(1e4, 3e4, -1e4), (r, s) => [s.ok, r.start === 14443125]),
+  ...[1, 2, 5, 8].flatMap(n => [{ lose: [n] }, { late: n }]).map(fault => quickCase(`move, key ${JSON.stringify(fault)}`, { view: "spectrum", start: 14413125, ...fault }, moveCase(1e5), (r, s) => [s.ok, r.start === 14513125, r.view === "spectrum"])),
+  quickCase("move below the radio's range", { view: "spectrum", start: 1850000 }, moveCase(-1e5), (r, s) => [s.ok, r.start === 1800000, s.text.includes("as far as")]),
+  quickCase("move from the close-up", { view: "closeup", start: 14413125 }, moveCase(1e4), (r, s) => [s.ok, r.start === 14423125, r.view === "spectrum"]),
+  quickCase("move, very fine steps", { view: "spectrum", start: 14413125, step: 1 }, moveCase(1e4), (r, s) => [s.ok, r.start === 14423125]),
+  ...[["count down", [["count", -1]], 32, 25], ["count up", [["count", 1]], 128, 25], ["step down", [["step", -1]], 64, 20], ["8.33k and back", [["step", -5], ["step", 5]].flatMap(([w, n]) => Array(Math.abs(n)).fill([w, Math.sign(n)])), 64, 25], ["to 1k", Array(9).fill(["step", -1]), 64, 1], ["both", [["step", 1], ["count", -1], ["count", -1]], 16, 50]].flatMap(([name, changes, count, step]) => [{}, { lose: [2] }, { late: 3 }].map(fault =>
+    quickCase(`middle stays, ${name} ${JSON.stringify(fault)}`, { view: "spectrum", start: 14413125, countIndex: 1, step: 12, ...fault }, resizeCase(...changes), (r, s) => [s.ok, r.settings.count === count, r.settings.step === step, middleOf(r) === 14493125, r.view === "spectrum"]))),
+  quickCase("middle stays, from 1k to 2.5k", { view: "spectrum", start: 14493125, step: 3 }, resizeCase(["step", 1]), (r, s) => [s.ok, r.settings.step === 2.5, middleOf(r) === 14493125]),
+  quickCase("middle, at the bottom of the range", { view: "spectrum", start: 1800000, countIndex: 1, step: 12 }, resizeCase(["count", 1]), (r, s) => [s.ok, r.start === 1800000]),
+  quickCase("save over needs the spectrum open", {}, k => k.readBand(true), (r, s) => [!s.ok, s.text.includes("nothing was changed"), r.log.length === 0]),
+  quickCase("read a band on the FM radio", { view: "fm" }, k => k.readBand(), (r, s) => [!s.ok, r.view === "fm"]),
+  ...[{}, { auto: false, level: -90 }, { view: "spectrum", auto: false, noLine: true }, { lose: [5] }, { late: 5 }].map(o => quickCase(`my band, manual ${JSON.stringify(o)}`, o,
+    k => k.band(BAND({ auto: false, level: -108 })), (r, s) => [s.ok, isSet(r, ["", 134.575, 0, 128, 6.25, "AM", "25"]), !r.auto, r.level === -108])),
+  ...[...Array(8).keys()].flatMap(n => [{ lose: [n + 1] }, { late: n + 1 }]).map(fault => quickCase(`squelch level, key ${JSON.stringify(fault)}`, { view: "spectrum", auto: false, ...fault }, async k => String(await k.setLevel(-116)), (r, s) => [s.ok, r.level === -116, s.text === "-116"])),
+  quickCase("my band, level below the noise", { auto: false, floor: -115, level: -100 }, k => k.band(BAND({ auto: false, level: -120 })), (r, s) => [s.ok, r.level === -115, s.text.includes("nearest to -120")]),
+  ...[{ sense: 0 }, { auto: false }, { sense: 2 }, ...[1, 2].flatMap(n => [{ view: "spectrum", countIndex: 0, step: 6, mode: 1, start: 13457500, sense: 0, lose: [n] }, { view: "spectrum", countIndex: 0, step: 6, mode: 1, start: 13457500, sense: 0, late: n }])].map(o => quickCase(`my band, automatic ${JSON.stringify(o)}`, o, k => k.band(BAND({ auto: true, sense: "NORM" })), (r, s) => [s.ok, r.auto, r.sense === 1])),
+  quickCase("Auto / Manual from the main screen", {}, pressButton("Auto / Manual"), (r, s) => [s.ok, r.view === "spectrum", !r.auto]),
+  quickCase("Auto / Manual, no squelch level yet", { view: "spectrum", noLine: true }, pressButton("Auto / Manual"), (r, s) => [s.ok, !r.auto, !r.noLine]),
+  quickCase("backlight", {}, async q => `${await q.light()} ${await q.light()}`, (r, s) => [s.text === "Backlight on Backlight off"]),
+  ...[1, 2].map(n => quickCase(`F key ${n} lost`, { lose: [n] }, pressButton("Find signal"), (r, s) => [s.ok, r.view === "finder"])),
+];
+
+// ---- Settings file ----
+const TOWER_BAND = { name: "Tower", from: "118.0", count: 128, step: "8.33", mode: "AM", listen: "25", squelch: { auto: false, level: -122 } };
+const settingsFile = more => JSON.stringify({ app: "UV-K1 Control", version: 1, ...more });
+const refused = text => { try { readSettings(text); return ""; } catch (error) { return error.message; } };
+check("settings: other files are refused", ["", "[]", "null", "{}", settingsFile({ version: 2 }), settingsFile({ version: "x" })].map(t => refused(t).split(" ").slice(-3).join(" ")),
+  [...Array(4).fill("from this page"), ...Array(2).fill("of this page")]);
+check("settings: comes back the same", (({ bands, fm: f, lockouts: l, removed, skipped }) => [bands, f, l, removed, skipped])(readSettings(settingsFile({ favouriteBands: [TOWER_BAND], fmStations: [{ units: 955, name: "A" }], lockouts: [{ units: 11905000, name: "B" }], removedPresets: ["PMR446"] }))),
+  [[TOWER_BAND], [{ units: 955, name: "A" }], [{ units: 11905000, name: "B", until: null, sent: false }], ["PMR446"], 0]);
+check("settings: bad entries are left out", (({ bands, fm: f, lockouts: l, removed, skipped }) => [bands.length, f, l, removed, skipped])(readSettings(settingsFile({
+  favouriteBands: [null, 5, { ...TOWER_BAND, step: "9" }, { ...TOWER_BAND, from: "5.0" }, { ...TOWER_BAND, from: "118" }, { ...TOWER_BAND, mode: "PTT" }, { ...TOWER_BAND, squelch: { auto: false, level: "x" } }, { ...TOWER_BAND, listen: 1 }, TOWER_BAND, { ...TOWER_BAND, name: "TOWER" }],
+  fmStations: [{ units: 20 }, { units: 955 }, { units: 955 }, "x"], lockouts: "all", removedPresets: ["Nothing", "PMR446"] }))), [1, [{ units: 955, name: "" }], null, ["PMR446"], 13]);
+check("settings: names are shortened", readSettings(settingsFile({ favouriteBands: [{ ...TOWER_BAND, name: "x".repeat(99) }] })).bands[0].name.length, 30);
+check("settings: adding favourites", (({ all, added }) => [all.map(b => b.name), added])(addBands([TOWER_BAND], [TOWER_BAND, { ...TOWER_BAND, name: "tower", from: "119.0" }, { ...TOWER_BAND, name: "New" }])), [["Tower", "tower (2)", "New"], 2]);
+check("settings: adding the same file again changes nothing", (once => addBands(once, [TOWER_BAND, { ...TOWER_BAND, name: "tower", from: "119.0" }]).added)(addBands([TOWER_BAND], [{ ...TOWER_BAND, name: "tower", from: "119.0" }]).all), 0);
+check("settings: every preset could be a favourite", PRESETS.filter(p => !cleanBand({ listen: "25", squelch: { auto: true }, ...p })).map(p => p.name), []);
+
+// ---- FM radio ----
+check("fm: frequencies typed", ["95.5", " 101,1 ", "95.5 MHz", "100", "75.9", "108.1", "", "abc", "1e2"].map(fmUnits), [955, 1011, 955, 1000, null, null, null, null, null]);
+check("fm: guesses", [899, 921, 943, 982, 1003, 955, 1056].map(fmGuess), ["BBC Radio 2", "BBC Radio 3", "BBC Radio 4", "BBC Radio 1", "Classic FM", "", ""]);
+check("fm: the list to start with", loadFmStations().map(s => [s.units, s.name]), Object.entries(FM_STATIONS).map(([mhz, name]) => [Math.round(mhz * 10), name]).sort((a, b) => a[0] - b[0]));
+fmList = [{ units: 955, name: "Test FM" }, { units: 1000, name: "" }];
+check("fm: other screens", ["normal", "spectrum", "entry", "menu1"].map(n => readFm(real(n))), [null, null, null, null]);
+const FM_PLAIN = { units: 955, typed: "", stored: false, channel: 0, scan: "", found: 0, asking: false, armed: false, band: [875, 1080] };
+const fmScreen = (options, state = {}) => readFm(Object.assign(new FakeFm(options), state).draw());
+for (let style = 0; style < 3; style++) for (let digits = 0; digits < 4; digits++) {
+  const font = { style, digits }, name = `fm: read in font ${style * 4 + digits + 1}`;
+  check(`${name}, playing`, [955, 1011, 1067, 894, 1032].map(units => fmScreen({ ...font, units }).units), [955, 1011, 1067, 894, 1032]);
+  check(`${name}, details`, [fmScreen(font), fmScreen({ ...font, stored: { 5: 955 } }).channel, fmScreen({ ...font, band: 1 }, { armed: true }).armed, fmScreen({ ...font, band: 2 }).band],
+    [FM_PLAIN, 5, true, [760, 900]]);
+  check(`${name}, typing and asking`, [fmScreen(font, { typed: "09" }), fmScreen(font, { asking: true })].map(s => [s.typed, s.units, s.asking]), [["09", null, false], ["", null, true]]);
+  check(`${name}, stored and scanning`, [fmScreen({ ...font, isMr: true, channel: 48, stored: { 48: 1011 } }), fmScreen(font, { scan: "one" }), fmScreen(font, { scan: "all", found: 12 })].map(s => [s.stored, s.channel, s.scan, s.found, s.units]),
+    [[true, 48, "", 0, 1011], [false, 0, "one", 0, 955], [false, 0, "all", 12, 955]]);
+}
+for (let style = 0; style < 3; style++) {
+  const left = state => findShapes(findText(Object.assign(new FakeFm({ style, stored: { 5: 955 } }), state).draw()));
+  check(`fm: smooth in letter style ${style + 1}`, [{}, { isMr: true }, { asking: true }, { scan: "all", found: 7 }, { isMr: true, typed: "0" }].map(s => left(s)).map(s => [s.pixels.some(Boolean), s.runs.some(r => /^(VFO|MR) \(CH\d\d\)$|^SAVE\?$|^A-SCAN \(7\)$|^CH-0-$/.test(r.text))]), Array(5).fill([false, true]));
+}
+const label = state => { fmShown = state && { ...FM_PLAIN, ...state }; const shown = fmLabel().map(r => r.text); fmShown = null; return shown; };
+check("fm: name for the radio's screen", [{ units: 955 }, { units: 1000 }, { units: 956 }, { units: 955, scan: "one" }, { units: null, typed: "09" }, null].map(label), [["Test FM"], [], [], [], [], []]);
+let fmBuiltIn = true;  // the kind of FM radio the next cases use
+async function fmCase(name, options, action, wanted, state) {
+  const builtIn = fmBuiltIn;
+  await slot();
+  const radio = new FakeRadio({ view: "fm", ...options, fm: { builtIn, ...options.fm } }), tuner = new Tuner(radio), keys = new FmKeys(new QuickKeys(tuner));
+  if (state) { Object.assign(radio.fmApp, state); radio.show(); }
+  let value;
+  const result = await tuner.run(async () => { value = await action(keys, radio); return "done"; });
+  await sleep(700);
+  leave();
+  const got = wanted(radio.fmApp, result, value, radio);
+  return () => check(`fm ${builtIn ? "built in" : "app"}: ${name}${got.every(Boolean) ? "" : ` (${result.text}; ${radio.view} ${JSON.stringify({ ...radio.fmApp, stored: 0 })}; keys ${radio.log}; ${tuner.log.filter(l => !l.includes("screen ")).slice(-14).join(", ")})`}`, got, got.map(() => true));
+}
+const plays = units => (f, s, v, r) => [s.ok, r.view === "fm", f.units === units, !f.isMr, !f.armed, !f.typed, !f.scan, r.missed === 0, f.heard === `${units} ${f.band}`];
+const STORED = { 1: 899, 2: 921, 5: 955, 6: 1011, 9: 1066 };
+const fmCases = () => [
+  ...[894, 955, 1000, 1011, 1056, 1080].map(units => fmCase(`tune to ${units / 10}`, { fm: { units: 971 } }, k => k.tune(units), plays(units))),
+  fmCase("tune from the main screen", { view: "main" }, k => k.tune(1011), plays(1011)),
+  fmCase("tune from the spectrum", { view: "spectrum" }, k => k.tune(1011), plays(1011)),
+  fmCase("tune to what is playing", {}, k => k.tune(955), (f, s, v, r) => [s.ok, !r.log.length]),
+  fmCase("tune from a stored station", { fm: { isMr: true, stored: STORED } }, k => k.tune(1056), plays(1056)),
+  fmCase("tune from a stored station, half typed", { fm: { isMr: true, stored: STORED } }, k => k.tune(1056), plays(1056), { typed: "1" }),
+  fmCase("tune while it asks to save", {}, k => k.tune(1056), (f, s, v, r) => [...plays(1056)(f, s, v, r), !Object.keys(f.stored).length], { asking: true }),
+  fmCase("tune while it asks to delete", { fm: { isMr: true, stored: STORED } }, k => k.tune(1056), (f, s, v, r) => [...plays(1056)(f, s, v, r), Object.keys(f.stored).length === 5], { asking: true }),
+  fmCase("tune with F on", {}, k => k.tune(1056), plays(1056), { armed: true }),
+  fmCase("tune with other digits typed", {}, k => k.tune(1056), plays(1056), { typed: "089" }),
+  fmCase("tune on another band", { fm: { band: 2, units: 800 } }, k => k.tune(1056), plays(1056)),
+  ...[1, 2, 3].flatMap(band => [false, true].map(isMr => fmCase(`set the band from ${band}${isMr ? ", stored station" : ""}`, { fm: { band, isMr, channel: 5, stored: STORED } }, k => k.setBand(), (f, s, v, r, units = isMr && band === 2 ? 899 : 955) => [s.ok, f.band === 0, f.units === units, f.heard === `${units} 0`, !f.armed, Object.keys(f.stored).length === 5]))),
+  fmCase("set the band, already right", {}, k => k.setBand(), (f, s, v, r) => [s.ok, !r.log.length]),
+  fmCase("scan and store from another band", { fm: { band: 2, units: 800 } }, async k => { await k.scanAll(); await k.tuner.until(s => readFm(s)?.stored, "", 20000); }, (f, s) => [s.ok, f.band === 0, Object.values(f.stored).join() === "955,971,1017"]),
+  fmCase("tune while seeking", { fm: { onAir: [] } }, async (k, r) => { await k.seek(); return k.tune(1056); }, plays(1056)),
+  ...(fmBuiltIn ? [1, 2, 3, 4] : [2]).flatMap(n => [{ lose: [n] }, { late: n }]).flatMap(fault => [
+    fmCase(`tune, key ${JSON.stringify(fault)}`, fault, k => k.tune(1011), (f, s, v, r) => plays(1011)(f, s, v, r).slice(0, 7)),
+    fmCase(`tune from a stored station, key ${JSON.stringify(fault)}`, { ...fault, fm: { isMr: true, stored: STORED } }, k => k.tune(1011), (f, s, v, r) => [...plays(1011)(f, s, v, r).slice(0, 7), Object.keys(f.stored).length === 5])]),
+  fmCase("seek finds the next station", {}, async k => { await k.seek(); await k.tuner.until(s => readFm(s)?.units === 971, "", 8000); await k.settle(); }, plays(971)),
+  fmCase("seek carries on from a stored station", { fm: { isMr: true, channel: 6, stored: STORED } }, async k => { await k.seek(); await k.tuner.until(s => readFm(s)?.units === 1017, "", 8000); await k.settle(); }, (f, s) => [s.ok, f.units === 1017, Object.keys(f.stored).length === 5]),
+  fmCase("seek stopped", { fm: { onAir: [], tick: 100 } }, async k => { await k.seek(); return k.seek(); }, (f, s, v) => [s.ok, v === "Stopped", !f.scan]),
+  ...[false, true].flatMap(isMr => [1, 6].map(channel => fmCase(`read the stored stations, ${isMr ? "on" : "off"} them, from ${channel}`, { fm: { isMr, channel, units: 971, stored: STORED } }, k => k.readStored(),
+    (f, s, v, r) => [s.ok, [...v ?? []].sort((a, b) => a - b).join() === "899,921,955,1011,1066", f.isMr === isMr, isMr || f.units === 971, r.missed === 0]))),
+  ...(fmBuiltIn ? [2, 4, 5] : [4]).flatMap(n => [{ lose: [n] }, { late: n }]).map(fault => fmCase(`read the stored stations, key ${JSON.stringify(fault)}`, { ...fault, fm: { stored: STORED } }, k => k.readStored(), (f, s, v) => [s.ok, v?.length === 5])),
+  fmCase("read one stored station", { fm: { stored: { 3: 971 } } }, k => k.readStored(), (f, s, v) => [s.ok, v?.join() === "971", f.units === 955]),
+  fmCase("read with nothing stored", {}, k => k.readStored(), (f, s, v, r) => [!s.ok, s.text.includes("no FM stations"), r.view === "fm", f.units === 955]),
+  fmCase("scan and store", { fm: { stored: STORED } }, async k => { await k.scanAll(); await k.tuner.until(s => readFm(s)?.stored, "", 20000); return k.readStored(); }, (f, s, v) => [s.ok, v?.sort((a, b) => a - b).join() === "955,971,1017"]),
+  ...(fmBuiltIn ? [1, 2] : []).flatMap(n => [{ lose: [n] }, { late: n }]).map(fault => fmCase(`scan and store, key ${JSON.stringify(fault)}`, fault, async k => { await k.scanAll(); await k.tuner.until(s => readFm(s)?.stored, "", 20000); }, (f, s) => [s.ok, Object.values(f.stored).join() === "955,971,1017"])),
+  fmCase("FM app missing", { view: "main", app: false }, k => k.tune(955), (f, s, v, r) => [!s.ok, s.text.includes("install"), r.view === "main"]),
+  fmCase("radio locked", { view: "main", locked: true }, k => k.tune(955), (f, s) => [!s.ok, s.text.includes("locked")]),
+  fmCase("turn off, digits typed", {}, k => k.quick.main(), (f, s, v, r) => [s.ok, r.view === "main"], { typed: "10" }),
+];
+
+// The cases run side by side, each with its own radio that follows the firmware's key handling.
+async function tuneCase(name, options, preset, wanted) {
+  await slot();
+  const radio = new FakeRadio(options);
+  const result = await new Tuner(radio).showSpectrum(preset);
+  leave();
+  const got = wanted(radio, result);
+  return () => check(`presets: ${name}`, got, got.map(() => true));
+}
+const isSet = (radio, [, from, , count, step, mode, listen]) => {
+  const s = radio.settings;
+  return radio.view === "spectrum" && s.start === from && s.count === count && s.step === step && s.mode === mode && (!listen || s.width === listen);
+};
+// A long frequency, so there are plenty of digits to lose.
+const air = { from: "134.575", count: 128, step: "6.25", mode: "AM", listen: "25" };
+const AIR_ROW = ["", 134.575, 135.375, 128, 6.25, "AM", "25"];
+const ready = { view: "spectrum", countIndex: 0, step: 6, mode: 1 };  // only the frequency is wrong
+const stops = text => (radio, result) => [!result.ok, result.text.includes(text)];
+Promise.all([
+  ...quickCases(),
+  ...fmCases(),
+  ...(fmBuiltIn = false, fmCases()),
+  clearCase("8.33k", { step: 7 }), clearCase("top step", { step: 14 }), ...[1, 2].flatMap(n => [clearCase(`key ${n} lost`, { step: 7, lose: [n] }), clearCase(`key ${n} late`, { step: 7, late: n })]),
+  ...TABLE.map((row, i) => tuneCase(`${row[0]} from the main screen`, { width: 1 }, PRESETS[i], (r, s) => [s.ok, isSet(r, row), !!row[6] || r.width === 1])),
+  tuneCase("already open with other settings", { view: "spectrum", countIndex: 3, step: 1, mode: 2, width: 2 }, air, (r, s) => [s.ok, isSet(r, AIR_ROW), !r.log.includes(KEY.F)]),
+  tuneCase("nothing to change: no keys pressed", { view: "spectrum", countIndex: 0, step: 6, mode: 1, start: 13457500 }, air, (r, s) => [s.ok, r.log.length === 0]),
+  ...[{}, { lose: [1] }, { lose: [2] }, { late: 1 }, { late: 2 }].map(fault => tuneCase(`±800 from switching on becomes half the width ${JSON.stringify(fault)}`,
+    { view: "spectrum", countIndex: 0, step: 7, mode: 1, start: 13456688, jump: 80000, ...fault }, { from: "134.56688", count: 128, step: "8.33", mode: "AM", listen: "25" },
+    (r, s) => [s.ok, isSet(r, ["", 134.56688, 0, 128, 8.33, "AM", "25"]), r.jump === 53312])),
+  tuneCase("from the close-up with its gain menu open", { view: "closeup", gainMenu: true }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)]),
+  tuneCase("lost setting keys are pressed again", { view: "spectrum", lose: [1, 4] }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)]),
+  ...[1, 2, 3, 5, 9].map(n => tuneCase(`key ${n} lost while typing`, { ...ready, lose: [n] }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)])),
+  ...[1, 2, 5, 9].map(n => tuneCase(`key ${n} very late while typing`, { ...ready, late: n }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)])),
+  tuneCase("no key comes too soon", { width: 1 }, air, (r, s) => [s.ok, r.missed === 0]),
+  tuneCase("5 never works: back on the graph", { ...ready, lose: Array.from({ length: 60 }, (_, i) => i + 1) }, air, (r, s) => [!s.ok, r.view === "spectrum"]),
+  tuneCase("bandwidth under a signal", { covered: true }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)]),
+  tuneCase("bandwidth can't be made out", { covered: "gone" }, air, stops("listening bandwidth")),
+  tuneCase("Spectrum app missing", { app: false }, air, stops("didn't open")),
+  tuneCase("radio locked", { locked: true }, air, stops("isn't locked")),
+  tuneCase("from the menu", { view: "menu" }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)]),
+  tuneCase("from the FM radio", { view: "fm" }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)]),
+  tuneCase("entry line already open", { view: "entry" }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)]),
+  ...[1, 6].flatMap(k => [{ lose: [k] }, { late: k }]).map(fault => tuneCase(`entry line half typed, EXIT ${JSON.stringify(fault)}`, { view: "entry", entry: "145.5", ...fault }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)])),
+  tuneCase("entry line half typed", { view: "entry", entry: "145.5" }, air, (r, s) => [s.ok, isSet(r, AIR_ROW)]),
+].map(test => test.catch(error => { if (error !== SKIPPED) throw error; return () => {}; }))).then(reports => {
+  reports.forEach(report => report());
+
+  out.textContent += failed ? `\n${failed} FAILED` : `\nAll passed${part ? `, part ${part} of 3` : ""} (${ran} timed cases, ${Math.round((performance.now() - startedAt) / 1000)} s)`;
+});
+</script>
+</html>

@@ -1,0 +1,25 @@
+UV-K1 Control
+Copyright 2026 the UV-K1 Control contributors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This product includes work derived from the F4HWN firmware for the Quansheng
+UV-K1 and UV-K5 V3, licensed under the Apache License, Version 2.0:
+
+  https://github.com/armel/uv-k1-k5v3-firmware-custom
+
+- fonts.js holds the firmware's character shapes, converted to JavaScript
+  (from App/font.c and App/bitmaps.c).
+- protocol.js and link.js follow the firmware's K5Viewer protocol.
+- The stand-in radio in tests/ follows the firmware's key handling and screen
+  drawing, including its spectrum analyzer, originally developed by fagci:
+  https://github.com/fagci
+
+As the firmware's own NOTICE asks, credit goes to:
+
+  Dual Tachyon   https://github.com/DualTachyon/uv-k5-firmware
+  Egzumer        https://github.com/egzumer/uv-k5-firmware-custom
+  Armel / F4HWN  https://github.com/armel/uv-k5-firmware-custom
+  OneOfEleven, fagci, muzkr and the other contributors
+
+None of them endorse this project. It is not connected with Quansheng.

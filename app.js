@@ -1,0 +1,204 @@
+// The page: live screen, keypad and keyboard shortcuts.
+"use strict";
+
+const LONG_PRESS_MS = 500;
+const NAMES_ROOM = 236;  // height kept free below the screen for a full list of station names
+const ARROWS_BESIDE_NAMES = 1200;  // narrower screens have the arrow buttons above the names
+const FRAME = 12;  // width of the border around the screen, as in style.css
+const $ = id => document.getElementById(id);
+
+// [label, hint, key, columns it spans], in reading order. Each row is 4 columns.
+const KEYPAD = [
+  ["MENU", "", KEY.MENU], ["▲", "", KEY.UP], ["▼", "", KEY.DOWN], ["EXIT", "", KEY.EXIT],
+  ["1", "Band", KEY.N1], ["2", "A/B", KEY.N2], ["3", "VFO/MR", KEY.N3], ["*", "Scan", KEY.STAR],
+  ["4", "FC", KEY.N4], ["5", "Spectrum", KEY.N5], ["6", "H/L", KEY.N6], ["0", "FM", KEY.N0],
+  ["7", "VOX", KEY.N7], ["8", "R", KEY.N8], ["9", "Call", KEY.N9], ["#", "F / Lock", KEY.F],
+  ["SIDE 1", "F1", KEY.SIDE1, 2], ["SIDE 2", "F2", KEY.SIDE2, 2],
+];
+
+const SHORTCUTS = {
+  Enter: KEY.MENU, m: KEY.MENU, Escape: KEY.EXIT, Backspace: KEY.EXIT,
+  ArrowUp: KEY.UP, ArrowLeft: KEY.UP, ArrowDown: KEY.DOWN, ArrowRight: KEY.DOWN,
+  "*": KEY.STAR, "#": KEY.F, f: KEY.F, F1: KEY.SIDE1, F2: KEY.SIDE2, "[": KEY.SIDE1, "]": KEY.SIDE2,
+};
+for (let n = 0; n <= 9; n++) SHORTCUTS[n] = n;
+
+const link = new RadioLink(update);
+const tuner = new Tuner(link);
+const buttons = new Map();  // key -> button
+const held = new Map();     // key -> long-press timer, or null once sent
+const pcKeys = new Map();   // physical PC key -> radio key
+let drawQueued = false;
+let lastCount = 0;
+let wasConnected = null;
+
+// ---- Screen ----
+
+function draw() {
+  drawQueued = false;
+  // Whole device pixels only, slightly taller than wide like the real display.
+  const dpr = window.devicePixelRatio || 1;
+  const box = $("screenBox");
+  const top = box.getBoundingClientRect().top + window.scrollY;
+  const roomX = (box.clientWidth - 2 * FRAME) * dpr, roomY = Math.max(200, window.innerHeight - top - 20 - 2 * FRAME - Math.min(NAMES_ROOM, window.innerHeight / 4)) * dpr;
+  const unitX = Math.max(1, Math.floor(Math.min(roomX / WIDTH, roomY * 6 / (HEIGHT * 7))));
+  const unitY = Math.max(1, Math.round(unitX * 7 / 6));
+  const canvas = $("screen");
+  paint(canvas, link.frame ? link.frame.screen : new Uint8Array(SCREEN_BYTES), unitX, unitY, fmLabel());
+  canvas.style.width = `${canvas.width / dpr}px`;
+  canvas.style.height = `${canvas.height / dpr}px`;
+  const width = canvas.width / dpr + 2 * FRAME;
+  $("under").style.width = `${width}px`;
+  placeControls(box.clientWidth, width, unitX / dpr, unitY / dpr);
+  $("under").classList.toggle("narrow", width < ARROWS_BESIDE_NAMES);
+  canvas.classList.toggle("stale", !link.connected);
+}
+
+function update() {
+  if (link.frame) checkHeard(link.frame);  // not in draw(), which stops while the tab is in the background
+  checkFm();
+  if (!drawQueued) {
+    drawQueued = true;
+    requestAnimationFrame(draw);
+  }
+  const flags = link.connected && link.frame ? link.frame.flags : 0;
+  const status = link.status + (flags & FLAG.SLEEP ? " (radio asleep)" : "");
+  if ($("status").textContent !== status) $("status").textContent = status;
+  $("status").classList.toggle("on", link.connected);
+  $("tx").classList.toggle("on", !!(flags & FLAG.RED));
+  $("rx").classList.toggle("on", !!(flags & FLAG.GREEN));
+  $("connect").disabled = link.connected || !("serial" in navigator);
+  $("disconnect").disabled = !link.running;
+  $("kind").disabled = link.running;
+  $("save").disabled = !link.frame;
+  if (!link.connected) releaseAll();
+  if (wasConnected !== link.connected) {
+    wasConnected = link.connected;
+    for (const button of buttons.values()) button.disabled = !link.connected;
+    updatePresets();
+  }
+}
+
+function saveScreenshot() {
+  if (!link.frame) return;
+  const canvas = document.createElement("canvas");
+  paint(canvas, link.frame.screen, 6, 7, fmLabel());
+  canvas.toBlob(blob => download(blob, `uvk1-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.png`));
+}
+
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---- Keys: short press is sent on release, long press once the hold time passes ----
+
+function press(key) {
+  if (!link.connected || tuner.busy || held.has(key)) return;
+  buttons.get(key).classList.add("down");
+  held.set(key, setTimeout(() => {
+    held.set(key, null);
+    link.press(key, true);
+  }, LONG_PRESS_MS));
+}
+
+function release(key, send = true) {
+  if (!held.has(key)) return;
+  const timer = held.get(key);
+  held.delete(key);
+  buttons.get(key).classList.remove("down");
+  if (timer !== null) {
+    clearTimeout(timer);
+    if (send) link.press(key);
+  }
+}
+
+function releaseAll() {
+  pcKeys.clear();
+  for (const key of [...held.keys()]) release(key, false);
+}
+
+for (const [label, hint, key, span = 1] of KEYPAD) {
+  const button = document.createElement("button");
+  button.append(label);
+  if (hint) {
+    const small = document.createElement("small");
+    small.textContent = hint;
+    button.append(small);
+  }
+  if (key === KEY.MENU) button.className = "menu";
+  if (key === KEY.EXIT) button.className = "exit";
+  if (span > 1) button.className = "side";
+  button.tabIndex = -1;  // the keyboard has its own shortcuts
+  button.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    press(key);
+  });
+  button.addEventListener("pointerup", () => release(key));
+  button.addEventListener("pointercancel", () => release(key, false));
+  button.addEventListener("contextmenu", event => event.preventDefault());
+  buttons.set(key, button);
+  $("keypad").append(button);
+}
+
+document.addEventListener("keydown", event => {
+  if (event.ctrlKey && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    saveScreenshot();
+    return;
+  }
+  if (event.ctrlKey || event.altKey || event.metaKey || !link.connected) return;
+  // Leave typing, and Enter on a button the user tabbed to, to the page.
+  if (event.target.closest("input, select")) return;
+  if (event.key === "Enter" && event.target.closest("button, summary")) return;
+  const key = SHORTCUTS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+  if (key === undefined) return;
+  event.preventDefault();
+  if (event.repeat || pcKeys.has(event.code)) return;
+  pcKeys.set(event.code, key);
+  press(key);
+});
+
+document.addEventListener("keyup", event => {
+  const key = pcKeys.get(event.code);
+  if (key === undefined) return;
+  event.preventDefault();
+  pcKeys.delete(event.code);
+  release(key);
+});
+
+window.addEventListener("blur", releaseAll);
+window.addEventListener("resize", update);
+
+// ---- Start ----
+
+$("save").addEventListener("click", event => {
+  event.currentTarget.blur();
+  saveScreenshot();
+});
+const KIND_STORE = "uvk1-connection";
+if (localStorage.getItem(KIND_STORE) === "cable") $("kind").value = link.kind = "cable";
+$("kind").addEventListener("change", event => {
+  link.kind = event.target.value;
+  localStorage.setItem(KIND_STORE, link.kind);
+  event.target.blur();
+});
+
+$("connect").addEventListener("click", event => {
+  event.currentTarget.blur();  // so Enter goes to the radio, not this button
+  link.connect(true);
+});
+$("disconnect").addEventListener("click", event => {
+  event.currentTarget.blur();
+  link.disconnect();
+});
+
+setInterval(() => {
+  $("fps").textContent = link.connected ? `${link.frameCount - lastCount} fps` : "";
+  lastCount = link.frameCount;
+}, 1000);
