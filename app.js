@@ -1,6 +1,7 @@
 // The page: live screen, keypad and keyboard shortcuts.
 "use strict";
 
+const MADE_FOR = "F4HWN v7.0.0";  // the firmware this page is set up for
 const LONG_PRESS_MS = 500;
 const NAMES_ROOM = 236;  // height kept free below the screen for a full list of station names
 const ARROWS_BESIDE_NAMES = 1150;  // narrower screens have the arrow buttons above the names
@@ -34,7 +35,16 @@ let drawQueued = false;
 let lastCount = 0;
 let wasConnected = null;
 
+link.idle = () => !tuner.busy && !held.size;
+
 // ---- Screen ----
+
+const isFull = () => document.fullscreenElement === $("screenBox");
+
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else $("screenBox").requestFullscreen().catch(() => {});
+}
 
 const receiving = () => link.connected && !!link.frame && !!(link.frame.flags & FLAG.GREEN);
 
@@ -43,12 +53,14 @@ function draw() {
   // Whole device pixels only, slightly taller than wide like the real display.
   const dpr = window.devicePixelRatio || 1;
   const box = $("screenBox");
+  const full = isFull();
   const top = box.getBoundingClientRect().top + window.scrollY;
-  const roomX = (box.clientWidth - 2 * FRAME) * dpr, roomY = Math.max(200, window.innerHeight - top - 20 - 2 * FRAME - Math.min(NAMES_ROOM, window.innerHeight / 4)) * dpr;
+  const roomX = (box.clientWidth - 2 * FRAME) * dpr, below = full ? 0 : top + 20 + Math.min(NAMES_ROOM, window.innerHeight / 4);
+  const roomY = Math.max(200, window.innerHeight - 2 * FRAME - below) * dpr;
   const largest = Math.max(1, Math.floor(Math.min(roomX / WIDTH, roomY * 6 / (HEIGHT * 7))));
   const withControls = Math.floor((roomX - 2 * SIDE_TIGHT * dpr) / WIDTH);
   const fits = Math.round(withControls * 7 / 6) / dpr >= LOWEST_DOT;
-  const unitX = fits && withControls >= largest * SMALLEST_FOR_CONTROLS ? Math.min(largest, withControls) : largest;
+  const unitX = !full && fits && withControls >= largest * SMALLEST_FOR_CONTROLS ? Math.min(largest, withControls) : largest;
   const unitY = Math.max(1, Math.round(unitX * 7 / 6));
   const canvas = $("screen");
   paint(canvas, link.frame ? link.frame.screen : new Uint8Array(SCREEN_BYTES), unitX, unitY, fmLabel(), receiving());
@@ -59,6 +71,17 @@ function draw() {
   placeControls(box.clientWidth, width, unitX / dpr, unitY / dpr);
   $("under").classList.toggle("narrow", width < ARROWS_BESIDE_NAMES);
   canvas.classList.toggle("stale", !link.connected);
+}
+
+// The radio doesn't say which edition it has, Service or Fusion.
+function showFirmware() {
+  const version = link.connected ? link.firmware : null, same = version === MADE_FOR, label = $("radioFirmware");
+  const text = !version ? "" : same ? `Your radio has ${version.split(" ").pop()} ✓` : `Your radio has ${version}, so some buttons may not work`;
+  if (label.textContent === text) return;
+  label.textContent = text;
+  label.title = same ? "The radio doesn't say if it is the Service or Fusion edition" : `This page is made for ${MADE_FOR}, Service edition`;
+  label.classList.toggle("differs", !same);
+  label.hidden = !version;
 }
 
 function update() {
@@ -73,6 +96,7 @@ function update() {
   const status = link.status + (flags & FLAG.SLEEP ? " (radio asleep)" : "");
   if ($("status").textContent !== status) $("status").textContent = status;
   $("status").classList.toggle("on", link.connected);
+  showFirmware();
   $("tx").classList.toggle("on", !!(flags & FLAG.RED));
   $("rx").classList.toggle("on", !!(flags & FLAG.GREEN));
   $("connect").disabled = link.connected || !("serial" in navigator);
@@ -161,6 +185,7 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (event.ctrlKey || event.altKey || event.metaKey || !link.connected) return;
+  if (event.key === "Escape" && document.fullscreenElement) return;  // leaves full screen, and isn't EXIT then
   // Leave typing, and Enter on a button the user tabbed to, to the page.
   if (event.target.closest("input, select")) return;
   if (event.key === "Enter" && event.target.closest("button, summary")) return;
@@ -182,9 +207,15 @@ document.addEventListener("keyup", event => {
 
 window.addEventListener("blur", releaseAll);
 window.addEventListener("resize", update);
+document.addEventListener("fullscreenchange", update);
 
 // ---- Start ----
 
+$("fullScreen").addEventListener("click", event => {
+  event.currentTarget.blur();
+  toggleFull();
+});
+$("screen").addEventListener("dblclick", toggleFull);
 $("save").addEventListener("click", event => {
   event.currentTarget.blur();
   saveScreenshot();

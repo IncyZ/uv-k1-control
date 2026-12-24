@@ -11,8 +11,9 @@ Keep to that rule in anything you add.
 
 | File | What it does |
 |---|---|
-| `protocol.js` | Key packets, and `FrameDecoder`: bytes to screens |
+| `protocol.js` | Key packets, `FrameDecoder` (bytes to screens) and `VersionReader` (which firmware the radio has) |
 | `link.js` | `RadioLink`: port, keepalive, key queue, reconnecting |
+| `morse.js`, `morse-panel.js` | Morse from sound: the decoder, without the page; and its panel |
 | `fonts.js`, `text.js` | The firmware's characters; finding text on the screen |
 | `spectrum.js`, `menu.js`, `paint.js` | Reading and drawing the spectrum, the menus and the whole screen |
 | `signal.js` | The signal meter on the spectrum screen |
@@ -62,7 +63,7 @@ Radio to PC: `F<flags> AA 55 <type> <size, 2 bytes, high first> <payload> 0A`
 - The screen is 128x64, 1 bit a pixel, row by row, lowest bit on the left.
 - A whole screen comes only with a new connection. After a page refresh the radio may think the old one is still there and send only changes, so `link.js` asks for updates until every chunk has arrived.
 
-The same port has a second protocol for flashing and memory. It isn't used here. **Its write and erase commands can wipe firmware and calibration. Don't add them.**
+The same port has a second protocol for flashing and memory. Only one message of it is used here: `0514`, which asks for the firmware version and changes nothing. **Its write and erase commands can wipe firmware and calibration. Don't add them.**
 
 ## Spectrum facts
 
@@ -80,6 +81,8 @@ Built from the firmware's source: v7.0.0 has the spectrum built in (`App/app/spe
 - `tests/tests.html`: open it in Edge or Chrome. It takes a minute or two and ends with "All passed". Keep the tab in front, because browsers slow down hidden ones. Add `#1`, `#2` or `#3` to run a third.
 - `tests/stations-test.html`: loading station lists.
 - `tests/browser-check/check.py`: drives the page in headless Edge on Windows with a simulated radio. It needs `pip install websocket-client pyserial`. Its first lines say how to use it. **Leave out `sim` and it uses the real radio on COM3.**
+
+`tests/morse-test.html` tests the Morse decoder with made-up signals, and `tests/browser-check/morse-check.py` its panel (`panel` and `input`).
 
 `tests/fake-radio.js` and `tests/fake-fm.js` follow the firmware's key handling, and can lose keys or delay them. `tests/screens.js` has screens captured from a real radio.
 

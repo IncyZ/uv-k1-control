@@ -62,6 +62,18 @@ const junk = [0, 0xAA, 0x55, 0xFF, 0xFF, 0xFF, 1, 2, 3];
 const data = new Uint8Array([...junk, ...packet(1, Array(1024).fill(0)), ...packet(2, [], 0xF4)]);
 check("recovers after junk", new FrameDecoder().feed(data).map(f => f.flags), [0, 4]);
 
+{
+  const answer = (version, id = 0x15) => [0xAB, 0xCD, 40, 0, ...[id, 5, 36, 0, ...version.padEnd(16, "\0"), ...Array(20).fill(9), 255, 255].map((b, i) => (typeof b === "string" ? b.charCodeAt(0) : b) ^ REPLY_MASK[i % 16]), 0xDC, 0xBA];
+  const around = v => [0xAB, 0xCD, 30, 0, 1, 2, 0xAB, ...packet(2, [5, ...chunk]), ...v, ...packet(2, [5, ...chunk])];
+  const whole = v => new VersionReader().feed(new Uint8Array(v));
+  const slow = new VersionReader(), got = around(answer("F4HWN v7.0.0")).map(b => slow.feed(new Uint8Array([b]))).filter(Boolean);
+  check("version: among screens, at once and byte by byte", [whole(around(answer("F4HWN v8.0.0"))), ...got], ["F4HWN v8.0.0", "F4HWN v7.0.0"]);
+  check("version: other answers, odd text, cut short", [answer("F4HWN v7.0.0", 0x1C), answer("\x01\x02"), answer("F4HWN v7.0.0").slice(0, -1), []].map(whole), [null, null, null, null]);
+  const still = new FrameDecoder(), screens = still.feed(new Uint8Array(around(answer("F4HWN v7.0.0"))));
+  check("version: the screens around it still arrive", screens.length, 2);
+  check("version: the question can't be taken for a key", [...ASK_VERSION].some((b, i, a) => (b === 0xAA && a[i + 1] === 0x55) || (b === 0x55 && a[i + 1] === 0xAA)), false);
+}
+
 const screen = new Uint8Array(1024);
 screen[16] = 2;
 const partial = new FrameDecoder();

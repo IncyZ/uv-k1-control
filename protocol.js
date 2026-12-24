@@ -76,6 +76,38 @@ class FrameDecoder {
   }
 }
 
+// Asks which firmware the radio has: message 0x0514 of its other protocol, ready packed. It changes nothing in the radio.
+// Nothing else from that protocol belongs here: it can also erase the radio.
+const ASK_VERSION = new Uint8Array([0xAB, 0xCD, 0x08, 0x00, 0x02, 0x69, 0x10, 0xE6, 0x44, 0xA8, 0x5A, 0x24, 0xB9, 0xA9, 0xDC, 0xBA]);
+const REPLY_MASK = [22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 213, 64, 19, 3, 233, 128];
+
+// Finds the answer among the screens: AB CD, size (2 bytes), masked message, CRC (2 bytes, not used by the radio), DC BA.
+class VersionReader {
+  constructor() {
+    this.buffer = [];
+  }
+
+  // Returns the version, such as "F4HWN v7.0.0", or null.
+  feed(data) {
+    const buf = this.buffer.concat(...data);
+    let start = 0;
+    for (; start < buf.length; start++) {
+      if (buf[start] !== 0xAB || (start + 1 < buf.length && buf[start + 1] !== 0xCD)) continue;
+      if (buf.length < start + 4) break;
+      const size = buf[start + 2] | buf[start + 3] << 8, end = start + size + 8;
+      if (size < 20 || size > 64) continue;
+      if (buf.length < end) break;
+      if (buf[end - 2] !== 0xDC || buf[end - 1] !== 0xBA) continue;
+      const message = buf.slice(start + 4, start + 4 + size).map((b, i) => b ^ REPLY_MASK[i % 16]);
+      if (message[0] !== 0x15 || message[1] !== 0x05) continue;
+      const text = String.fromCharCode(...message.slice(4, 20)).split("\0")[0].trim();
+      if (/^[ -~]+$/.test(text)) return text;
+    }
+    this.buffer = buf.slice(start);
+    return null;
+  }
+}
+
 function pixelOn(screen, x, y) {
   return (screen[y * 16 + (x >> 3)] >> (x & 7)) & 1;
 }

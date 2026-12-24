@@ -51,6 +51,8 @@ const mine = [LIST_STORE, HOME_STORE].map(key => [key, localStorage.getItem(key)
   check("list: the example file", rowsToList(readCsv("Frequency,Name,Place,Mode,Latitude,Longitude\n118.1,Test Tower,EXAMPLE-ON-SEA,AM,51.5,-0.1\n156.8,Channel 16,Nationwide,FM,,\n,No frequency,,,,\n145.5,,,,,")),
     [[11810000, "Test Tower", "Example-On-Sea", 51.5, -0.1, "AM", "", 0], [15680000, "Channel 16", "", null, null, "FM", "", 1]]);
   check("list: a title above the headings, repeater input", rowsToList([["My list"], ["", "Licence", "User", "Frequency", "Group", "TX/RX", "Mode"], ["", "X", "XX0XX A RV50", "145.0", "Ham", "T", "NFM"]]), [[14500000, "XX0XX A RV50", "", null, null, "NFM", "input", 0]]);
+  check("list: a CHIRP file", rowsToList(readCsv("Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,RxDtcsCode,CrossMode,Mode,TStep,Skip,Power,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\n2,EXAMPLE RADIO,118.683333,,0.600000,,88.5,88.5,23,NN,23,Tone->Tone,AM,8.33,,50W,AIRPORTS,,,,\n")),
+    [[11868333, "EXAMPLE RADIO", "", null, null, "AM", "", 0]]);
   check("list: no headings", fails(() => rowsToList([["118.1", "Tower"]])).slice(0, 17), "No headings found");
   check("place: ways to type it", ["51.5, -0.12", "51.5 -0.12", "51.5° N, 0.12° W", "-33.9;151.2"].map(readPlace), [[51.5, -0.12], [51.5, -0.12], [51.5, -0.12], [-33.9, 151.2]]);
   check("place: mistakes", ["", "London", "95, 0", "51.5", "10, 200"].map(readPlace), [null, null, null, null, null]);

@@ -13,6 +13,7 @@
   <header>
     <h1>UV-K1 Control</h1>
     <span id="firmware" title="This control panel is set up for this firmware: Service edition, f4hwn.service.v7.0.0.bin">F4HWN v7.0.0 Service</span>
+    <span id="radioFirmware" role="status" hidden></span>
     <span id="status" role="status"></span>
     <span id="fps"></span>
     <a href="help.html" target="_blank">Guide</a>
@@ -20,6 +21,7 @@
     <span class="space"></span>
     <span id="tx" class="led">TX</span>
     <span id="rx" class="led">RX</span>
+    <button id="fullScreen" title="Shows only the radio's screen. Double-click the screen does the same. Esc goes back">Full screen</button>
     <button id="save">Save screenshot</button>
     <select id="kind" aria-label="Connection">
       <option value="usb">USB-C</option>
@@ -81,6 +83,7 @@
             <button id="listClear" hidden>Remove list</button>
             <input type="file" id="listFile" accept=".csv,.txt,.tsv,.xlsx" multiple hidden>
           </div>
+          <p>Listen to airband? Get free <a href="https://diaznet.github.io/chirp-atc/#GB" target="_blank" rel="noopener">UK airband names</a>, then load the files here. <a href="help.html#airbandNames" target="_blank" rel="noopener">How</a></p>
           <form id="homeForm">
             <input id="homeText" autocomplete="off" placeholder="Latitude, longitude" aria-label="Your location, as latitude, longitude">
             <button>Set location</button>
@@ -147,6 +150,32 @@
           </div>
           <ul id="fmList"></ul>
         </section>
+        <details id="morse">
+          <summary>Morse decoder</summary>
+          <div id="morseTop">
+            <select id="morseInput" aria-label="Where the sound comes from">
+              <optgroup id="morseDevices" label="Sound input"><option value="">Usual sound input</option></optgroup>
+              <optgroup label="Without the radio">
+                <option value="example">Play an example</option>
+                <option value="file">Open a recording…</option>
+              </optgroup>
+            </select>
+            <button id="morseStart" class="primary">Start</button>
+            <input type="file" id="morseFile" accept="audio/*" hidden>
+          </div>
+          <div id="morseView" title="The sound, from 300 Hz at the bottom to 1500 Hz at the top. Click a tone to listen only to that pitch">
+            <canvas id="morsePicture" width="350" height="79" role="img" aria-label="Picture of the sound"></canvas>
+            <span id="morsePitch" hidden></span>
+          </div>
+          <meter id="morseLevel" min="0" max="1" low="0.25" high="0.97" optimum="0.6" aria-label="Sound level"></meter>
+          <p id="morseStatus" role="status"></p>
+          <ul id="morseText" aria-label="Decoded text"></ul>
+          <div id="morseButtons">
+            <button id="morseClear">Clear</button>
+            <button id="morseSave">Save text</button>
+            <button id="morseAuto" title="Finds the pitch by itself again" hidden>Any pitch</button>
+          </div>
+        </details>
       </div>
     </aside>
   </main>
@@ -174,6 +203,8 @@
   <script src="names.js"></script>
   <script src="hold.js"></script>
   <script src="lockout.js"></script>
+  <script src="morse.js"></script>
+  <script src="morse-panel.js"></script>
   <script src="settings.js"></script>
   <script src="start.js"></script>
 </body>

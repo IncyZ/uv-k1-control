@@ -1,6 +1,8 @@
 # Stand-in for serial.Serial that behaves like the F4HWN firmware's viewer.
 import threading, time
+MASK = bytes([22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 213, 64, 19, 3, 233, 128])
 class Serial:
+    version = b"F4HWN v7.0.0"  # None: never answers
     def __init__(self, *a, **k):
         self.is_open = True; self.out = bytearray(); self.l = threading.Lock(); self.budget = 0; self.first = True; self.entry = False; self.t = 0
         threading.Thread(target=self.run, daemon=True).start()
@@ -29,7 +31,11 @@ class Serial:
         with self.l: b = bytes(self.out[:n]); del self.out[:n]
         return b
     def write(self, b):
-        if b[0] == 0x55 and not (self.basic and b[2] == 5):
+        if b[0] == 0xAB:
+            if self.version:
+                m = b"\x15\x05\x24\x00" + self.version.ljust(16, b"\0") + bytes(20) + b"\xff\xff"
+                with self.l: self.out += b"\xab\xcd\x28\x00" + bytes(c ^ MASK[i % 16] for i, c in enumerate(m)) + b"\xdc\xba"
+        elif b[0] == 0x55 and not (self.basic and b[2] == 5):
             self.budget = 15; self.nudged |= b[2] == 5 and not self.basic
         elif b[3] == 5: self.entry = True
         elif b[3] == 13: self.entry = False

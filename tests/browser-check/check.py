@@ -15,10 +15,11 @@ if "sim" in sys.argv: import simradio; serial.Serial = simradio.Serial
 PORT = 9377 + 2 * ("refresh" in sys.argv) + 4 * ("cable" in sys.argv) + 8 * ("basic" in sys.argv) + 16 * ("names" in sys.argv) + 32 * ("quick" in sys.argv) + 64 * ("fm" in sys.argv) + 128 * ("part2" in sys.argv) + 256 * ("part3" in sys.argv)
 ROOT_PATH = pathlib.Path(__file__).resolve().parents[2]; ROOT = ROOT_PATH.as_uri() + "/"
 prof = tempfile.mkdtemp(dir=S)
+# "names" starts on the page: in a tab that started as about:blank, Edge refuses full screen ("not granted").
 # Without Edge's own background jobs, and after everything else on the computer. Run at most two checks at once on a two-core processor.
 QUIET = ["--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps", "--disable-extensions", "--no-default-browser-check"]
 edge = subprocess.Popen([r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "--headless=new",
-  f"--remote-debugging-port={PORT}", "--remote-allow-origins=*", f"--user-data-dir={prof}", "--no-first-run", "--window-size=1300,760", *QUIET, "about:blank"], creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+  f"--remote-debugging-port={PORT}", "--remote-allow-origins=*", f"--user-data-dir={prof}", "--no-first-run", "--window-size=1300,760", *QUIET, ROOT + "index.html" if "names" in sys.argv else "about:blank"], creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
 for _ in range(60):
     try:
         t = [x for x in json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json")) if x["type"] == "page"][0]; break
@@ -85,6 +86,15 @@ try:
     threading.Thread(target=pump, daemon=True).start()
     call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("before click", state())
     mouse("document.getElementById('connect')"); time.sleep(3); print("after click", state()); shot("w_live.png")
+    if "names" in sys.argv:
+        look = lambda: ev("[$('radioFirmware').textContent, $('radioFirmware').className, $('radioFirmware').hidden, link.connected]")
+        print("  firmware:", look())
+        big = lambda: ev("[isFull(), $('screen').offsetWidth, $('screen').offsetHeight, innerWidth, innerHeight, getComputedStyle($('controls')).display, document.documentElement.scrollWidth <= innerWidth]")
+        print("  full screen, before:", big()); mouse("$('fullScreen')"); time.sleep(1); print("  full screen, on:", big()); shot("w_full.png")
+        was = len(log); key("5", "Digit5"); time.sleep(.6); key("Escape", "Escape"); time.sleep(.6); print("  full screen, keys sent (only 5, not EXIT):", [k for k in log[was:] if k[:4] == "aa55"])
+        ev("document.fullscreenElement && document.exitFullscreen()"); time.sleep(.6); print("  full screen, off:", big()); key("Escape", "Escape"); time.sleep(.4)
+        for version in (b"F4HWN v8.0.0", None):
+            ser.version = version; mouse("$('disconnect')"); time.sleep(.6); print("  firmware, disconnected:", look()); mouse("$('connect')"); time.sleep(4 if version else 8); print("  firmware,", version, look(), "keys", ev("link.keys.length")); shot("w_version.png") if version else None
     if any(a in sys.argv for a in ("names", "quick", "fm")):
         call("Emulation.setDeviceMetricsOverride", width=1300, height=1080, deviceScaleFactor=1, mobile=False)
         fake = "\n".join((ROOT_PATH / "tests" / f).read_text(encoding="utf-8").replace('"use strict";', "") for f in ("spectrum-screen.js", "menu-screen.js", "fake-fm.js", "fake-radio.js"))

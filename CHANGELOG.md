@@ -2,10 +2,14 @@
 
 ## Unreleased
 
+- Morse decoder, for sound from an audio cable, a microphone or a recording
 - Hold button: stay on one frequency, then go back to the same spectrum
 - Single VFO, Dual watch, Cross band and Hold no longer fail now and then with "RxMode wasn't where it should be"
 - On FM with automatic squelch, the page makes the spectrum move on when only static is left on a channel
 - The Spectrum button uses 12.5k bandwidth on FM
+- Full screen button, for only the radio's screen
+- Shows which firmware version your radio has, and warns if it isn't the one the page is made for
+- A link to free UK airband names, with instructions, under Station names
 
 ## 0.1.0 (first public version)
 

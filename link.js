@@ -17,6 +17,9 @@ const KEEPALIVE_MS = 200, RETRY_MS = 1000, SILENCE_MS = 3000;
 // for QUIET_MS. It then drops the old connection and starts the next one with a whole screen.
 const FILL_MS = 2500, QUIET_MS = 1200;
 
+// Asking for the firmware version stops the screen for a moment (20 of the radio's 10 ms rounds), so keys wait.
+const VERSION_TRIES = 3, VERSION_RETRY_MS = 2000, VERSION_PAUSE_MS = 400;
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 class RadioLink {
@@ -29,6 +32,8 @@ class RadioLink {
     this.status = "Not connected";
     this.frame = null;
     this.frameCount = 0;
+    this.firmware = null;      // such as "F4HWN v7.0.0", once the radio has said so
+    this.idle = () => true;    // false while something is pressing keys
     this.missing = 128;        // screen chunks not received yet
     this.keys = [];
     this.port = null;
@@ -137,7 +142,9 @@ class RadioLink {
     }
     const reader = this.reader = port.readable.getReader();
     const writer = port.writable.getWriter();
-    const decoder = new FrameDecoder();
+    const decoder = new FrameDecoder(), versions = new VersionReader();
+    let asked = 0, nextAsk = 0;
+    this.firmware = null;
     let lastFrame = performance.now(), nextKey = 0, open = true;
     this.set(false, "Port open, waiting for the radio");
 
@@ -169,13 +176,25 @@ class RadioLink {
     const nudge = () => {
       if (decoder.missing.size && !resting) writer.write(NUDGE).catch(() => {});
     };
+    const askVersion = () => {
+      const now = performance.now();
+      if (this.firmware || asked >= VERSION_TRIES || now < nextAsk || now < nextKey || !this.connected || decoder.missing.size || this.keys.length || !this.idle()) return;
+      writer.write(ASK_VERSION).catch(() => {});
+      asked++;
+      nextAsk = now + VERSION_RETRY_MS;
+      nextKey = now + VERSION_PAUSE_MS;
+    };
     ping();
-    const timers = [setInterval(nudge, settings.nudgeMs), setInterval(ping, KEEPALIVE_MS), setInterval(sendKeys, 20)];
+    const timers = [setInterval(nudge, settings.nudgeMs), setInterval(ping, KEEPALIVE_MS), setInterval(sendKeys, 20), setInterval(askVersion, 100)];
     try {
       if (!this.wanted) return;
       while (open) {
         const { value, done } = await reader.read();
         if (done) break;
+        if (asked && !this.firmware) {
+          this.firmware = versions.feed(value);
+          if (this.firmware) this.onChange();
+        }
         const frames = decoder.feed(value);
         if (!frames.length) continue;
         lastFrame = performance.now();

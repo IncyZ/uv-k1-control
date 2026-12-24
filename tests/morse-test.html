@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Morse decoder tests</title>
+<pre id="out"></pre>
+<script src="../morse.js"></script>
+<script>
+"use strict";
+let failed = 0, seconds = 0;
+const began = performance.now(), out = document.getElementById("out");
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failed++;
+  out.textContent += `${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(actual)}`}\n`;
+}
+function read(sound, piece = 512) {
+  const lines = new Map(), decoder = new MorseDecoder({ onText: line => lines.set(line.start, line) });
+  seconds += sound.length / MORSE_RATE;
+  for (let i = 0; i < sound.length; i += piece) decoder.feed(sound.subarray(i, i + piece));
+  decoder.finish();
+  return [...lines.values()];
+}
+const text = (...sound) => read(...sound).map(line => line.text).join(" | ");
+const join = (...parts) => {
+  const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  parts.reduce((at, p) => { all.set(p, at); return at + p.length; }, 0);
+  return all;
+};
+const MESSAGE = "CQ CQ DE XX0XX XX0XX 145 PSE K", make = options => makeMorse(MESSAGE, options);
+
+check("every letter has one code", new Set(Object.values(MORSE_CODES)).size, Object.keys(MORSE_CODES).length);
+for (const wpm of [5, 7, 12, 18, 25, 35, 45]) check(`${wpm} words a minute`, text(make({ wpm })), MESSAGE);
+for (const pitch of [350, 600, 1020, 1400]) check(`pitch ${pitch} Hz`, read(make({ pitch })).map(l => [l.text, Math.abs(l.pitch - pitch) < 5]), [[MESSAGE, true]]);
+for (const seed of [1, 2, 3, 4]) check(`static, pattern ${seed}`, text(make({ noise: 0.3, seed })), MESSAGE);  // from 0.4 it starts to slip
+check("slow, in static", text(make({ noise: 0.3, wpm: 7 })), MESSAGE);
+check("fast, in static", text(make({ noise: 0.3, wpm: 30 })), MESSAGE);
+for (const sloppy of [0.05, 0.1]) check(`uneven hand ${sloppy}`, text(make({ sloppy, noise: 0.05 })), MESSAGE);
+for (const spread of [1.5, 2]) check(`long gaps ${spread}`, text(make({ spread })), MESSAGE);
+check("fading", text(make({ fade: 0.8, noise: 0.05 })), MESSAGE);
+check("pitch drifts", text(make({ drift: 60 })), MESSAGE);
+check("very quiet", text(make({ volume: 0.004 })), MESSAGE);
+check("in pieces of any size", text(make({ wpm: 20 }), 333), MESSAGE);
+for (const word of ["1234567890", "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG", "5NN TU 73 /P ? <SK>", "EISH5 TMO0"]) check(word, text(makeMorse(word, { noise: 0.1 })), word);
+["ABC", "XYZ", "SIS", "TOM", "ISS", "MOT"].forEach((id, i) => check(`beacon ${id}`, text(makeMorse(id, { wpm: 7, pitch: 1020, noise: 0.15, seed: i + 1 })), id));
+const beacon = makeMorse("XYZ", { wpm: 7, pitch: 1020, noise: 0.1, tail: 7 });
+check("beacon, again and again", text(join(beacon, beacon, beacon)), "XYZ | XYZ | XYZ");
+const long = `${MESSAGE} `.repeat(10).trim();
+check("a long message", text(makeMorse(long, { wpm: 22, noise: 0.1, sloppy: 0.05 })), long);
+const hiss = seed => makeMorse("", { lead: 20, noise: 0.3, seed });
+check("static alone", text(join(hiss(1), hiss(2), hiss(3))), "");
+check("static, a clean signal, static", text(join(hiss(1), make({ noise: 0.0005 }), hiss(2))), MESSAGE);
+check("silence, then a signal", text(join(new Float32Array(80000), make({ noise: 0.05 }))), MESSAGE);
+check("a steady tone", text(new Float32Array(160000).map((_, i) => 0.3 * Math.sin(i * 0.6))), "");
+check("two stations", text(join(make({ pitch: 1020, noise: 0.03 }), makeMorse("", { lead: 3, noise: 0.03 }), makeMorse("TEST DE YY0YY", { wpm: 25, pitch: 600, noise: 0.03 }))), `${MESSAGE} | TEST DE YY0YY`);
+{
+  // Like a voice: a buzz that keeps changing in pitch and strength.
+  const random = seededRandom(5), voice = new Float32Array(240000);
+  for (let i = 0, hz = 140, size = 0, wanted = 0, phase = 0; i < voice.length; i++) {
+    if (i % 800 === 0) { hz = 100 + random() * 140; wanted = random() < 0.3 ? 0 : random(); }
+    size += (wanted - size) * 0.004;
+    phase += 2 * Math.PI * hz / MORSE_RATE;
+    for (let h = 1; h < 16; h++) voice[i] += Math.sin(h * phase) / (1 + Math.abs(h * hz - 600) / 200) * size * 0.1;
+  }
+  check("speech", text(voice), "");
+}
+{
+  const decoder = new MorseDecoder(), heard = [];
+  decoder.onText = line => heard.push(line.text);
+  decoder.choose(1000);
+  decoder.feed(make({ pitch: 600 }));
+  decoder.finish();
+  check("a chosen pitch: others are left out", heard, []);
+}
+out.textContent += `\n${failed ? `${failed} FAILED` : "All passed"} (${((performance.now() - began) / seconds).toFixed(1)} ms for each second of sound)`;
+</script>

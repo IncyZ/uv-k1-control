@@ -39,6 +39,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li><a href="#hold">Hold</a></li>
 <li><a href="#lockout">Lock out</a></li>
 <li><a href="#names">Station names</a></li>
+<li><a href="#morse">Morse decoder</a></li>
 <li><a href="#file">Save and load your settings</a></li>
 <li><a href="#problems">When something doesn't work</a></li>
 <li><a href="#law">Listening and the law</a></li>
@@ -59,6 +60,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li>Click <strong>Connect</strong>, choose the radio in the browser's list, and click Connect there too.</li>
 </ol>
 <p>The radio's screen appears within a few seconds. Next time the page usually connects by itself.</p>
+<p>The top of the page then shows which firmware version your radio has. A tick means it is the version this page is made for. Orange means it is a different one, so some buttons may not work. The radio doesn't say whether it is the Service or Fusion edition.</p>
 <p>For a 2-pin programming cable, choose <strong>2-pin cable</strong> at the top first. It is slower, and hasn't been tried with a real cable yet.</p>
 <p class="note"><strong>The page presses your radio's keys.</strong> Anything it changes, such as the frequency or the squelch, stays changed on the radio, as if you had done it by hand. It never touches the firmware or calibration.</p>
 
@@ -75,6 +77,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><td><kbd>[</kbd> or <kbd>F1</kbd>, <kbd>]</kbd> or <kbd>F2</kbd></td><td>Side 1, side 2</td></tr>
 </table>
 <p>To type a frequency on the main screen, type the digits. The radio puts the point in: <kbd>1</kbd><kbd>4</kbd><kbd>5</kbd><kbd>5</kbd><kbd>0</kbd><kbd>0</kbd> is 145.500. On the spectrum, <kbd>5</kbd> starts, <kbd>*</kbd> is the point and MENU finishes.</p>
+<p><strong>Full screen</strong> shows only the radio's screen, as large as it fits. Double-clicking the screen does the same. The computer keys above still work, except that <kbd>Esc</kbd> leaves full screen. Use <kbd>Backspace</kbd> for EXIT there.</p>
 <p><strong>Save screenshot</strong> saves the radio's screen as a picture.</p>
 <p class="note"><strong>For listening only.</strong> There is no transmit button, and the firmware refuses PTT over this link. But the keypad is the radio's real keypad. If you switch on VOX, or press a side key you have set to send a tone, the radio could still transmit. So could the radio's own PTT button.</p>
 
@@ -167,8 +170,37 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 145.700,XX0XX,Example Hill,FM,51.50,-0.10
 156.800,Channel 16,Nationwide,FM,,</pre>
 <p>Other columns are ignored. You can load several files, and they are added together. Many sites that let you export a list as a spreadsheet will work, but check that they allow it.</p>
+<h3 id="airbandNames">UK airband names</h3>
+<p>The <a href="https://diaznet.github.io/chirp-atc/#GB">chirp-atc</a> project has free lists of airport and air traffic frequencies, with new files every 28 days. They load here as they are:</p>
+<ol>
+<li>Open its <a href="https://diaznet.github.io/chirp-atc/#GB">Great Britain list</a> and find your area, such as Midlands or Wales.</li>
+<li>Click <strong>Airports</strong>, then <strong>Airspaces</strong>. Each one downloads a CSV file. <strong>Military aerodromes</strong> is one list for the whole country.</li>
+<li>On the radio page, open <strong>Station names</strong>, click <strong>Load list</strong> and choose the files. You can choose several at once.</li>
+</ol>
+<p>These files have no places in them, so the page can't show distances or put the nearest first. That is why it is best to load only your own area. To update, click <strong>Remove list</strong>, which removes all your station names, then load the new files with any others you use.</p>
+<p>The names come from <a href="https://www.openaip.net/">OpenAIP</a>, which volunteers keep up to date, so some may be wrong or missing. Never use them for flying. Both are separate projects, not part of this page. Before you listen, see <a href="#law">Listening and the law</a>.</p>
+
+<h3>Distances</h3>
 <p>To see the nearest first, type your latitude and longitude and click <strong>Set location</strong>. You can copy them from most online maps by right-clicking a place. A nearby town is close enough.</p>
 <p>A name means that station is <em>listed</em> there. It doesn't prove who is talking.</p>
+
+<h2 id="morse">Morse decoder</h2>
+<p>Turns Morse in the radio's sound into text. Sound doesn't come over the USB-C link, so the computer has to hear it another way: with an audio cable from the radio's earphone socket to the computer's microphone or line input, or with a microphone beside the radio.</p>
+<ol>
+<li>Open <strong>Morse decoder</strong>, below the FM radio.</li>
+<li>Choose the sound input and click <strong>Start</strong>. The browser asks for permission to use the microphone. That covers any sound input, a cable too.</li>
+<li>Set the radio's volume so that the bar under the picture is green. The page says if there is no sound or too much.</li>
+</ol>
+<p>The picture shows the sound as it scrolls by, low tones at the bottom. Morse looks like a row of dots and dashes. The page finds the pitch and the speed by itself, and shows the text about 2 seconds later. It can still correct the first letters of a line as it learns the speed. ▯ is a letter it couldn't read.</p>
+<p>If there are several tones, click one in the picture to listen only to that pitch. <strong>Any pitch</strong> goes back. <strong>Save text</strong> saves the lines with their times, and the radio's frequency if it is connected.</p>
+<p>To try it without the radio's sound, choose <strong>Play an example</strong>, or open a recording.</p>
+<p>Where to find Morse:</p>
+<ul>
+<li>Many amateur repeaters give their call sign in Morse, on FM.</li>
+<li>Amateur Morse on 2 m is at 144.000 to 144.150 MHz. Set the radio to USB, because on FM there is no tone to hear.</li>
+<li>Aircraft navigation beacons between 108 and 118 MHz, on AM, repeat a short name slowly.</li>
+</ul>
+<p>It reads clear Morse well, even with some static. Heavy static, uneven hand sending, very weak signals and speech over the tone give mistakes.</p>
 
 <h2 id="file">Save and load your settings</h2>
 <p><strong>Save to file</strong> puts your favourites, FM stations and permanent lockouts in a small file in your downloads. Do this now and then: the page keeps them only in your browser, and clearing its data deletes them.</p>
@@ -202,7 +234,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p>Transmitting needs a licence on almost every band this radio covers. This page is not for transmitting.</p>
 
 <h2 id="privacy">Your data</h2>
-<p>The page has no accounts, adverts or tracking, and its code sends nothing out. Your settings, station lists and location stay in your browser. If you use the online copy, the company hosting it (GitHub) can see that your computer asked for the page, as with any website.</p>
+<p>The page has no accounts, adverts or tracking, and its code sends nothing out. The Morse decoder listens only between Start and Stop. The sound is read on your computer, and isn't recorded or sent anywhere. Your settings, station lists and location stay in your browser. If you use the online copy, the company hosting it (GitHub) can see that your computer asked for the page, as with any website.</p>
 <p>To delete everything, clear this site's data in your browser's settings.</p>
 </main>
 </body>

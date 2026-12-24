@@ -7,6 +7,8 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; pad
 h1 { font-size: 18px; margin: 0; }
 .space { flex: 1; }
 #firmware { padding: 3px 12px; border: 1.5px solid #4ade80; border-radius: 999px; color: #4ade80; font-size: 14px; white-space: nowrap; }
+#radioFirmware { color: #4ade80; font-size: 14px; white-space: nowrap; }
+#radioFirmware.differs { padding: 3px 12px; border-radius: 999px; background: #b45309; color: #fff; }
 #status { color: #fbbf24; }
 #status.on { color: #4ade80; }
 #fps { color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -23,6 +25,8 @@ button.primary { background: var(--blue); }
 main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; padding: 20px; }
 #left { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 #screenBox { position: relative; min-width: 0; text-align: center; }
+#screenBox:fullscreen { display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+#screenBox:fullscreen > :not(#screen) { display: none !important; }
 #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; margin-top: 12px; }
 .control { display: flex; align-items: center; gap: 6px; }
 .control small { margin: 0 2px 0 0; }
@@ -179,10 +183,29 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #fmList .edit, #fmList .remove { padding: 4px 9px; font-size: 15px; line-height: 1; }
 #fmList .edit { color: #7aa2e0; }
 #fmList .remove { color: #ef4444; }
+#morse { margin-top: 12px; border-top: 1px solid #262a32; padding-top: 12px; }
+#morse summary { font-size: 13px; font-weight: 700; cursor: pointer; }
+#morseTop, #morseButtons { display: flex; gap: 8px; margin: 10px 0; }
+#morseInput { flex: 1; min-width: 0; padding: 7px 8px; font-size: 14px; }
+#morseStart { min-width: 72px; }
+#morseStart.on { background: #15803d; }
+#morseView { position: relative; height: 80px; overflow: hidden; border: 1px solid #353b46; border-radius: 8px; cursor: crosshair; }
+#morsePicture { display: block; width: 100%; height: 100%; }
+#morsePitch { position: absolute; right: 0; width: 12px; height: 2px; background: #fff; pointer-events: none; }
+#morseLevel { display: block; width: 100%; height: 10px; margin: 6px 0; }
+#morseStatus { min-height: 20px; }
+#morseStatus.problem { color: #fbbf24; }
+#morseText { height: 130px; overflow-y: auto; margin: 8px 0 0; padding: 6px 12px; list-style: none; background: #0f172a; border: 1px solid #353b46; border-radius: 8px; }
+#morseText li { padding: 3px 0; }
+#morseText span { font: 600 16px Consolas, monospace; overflow-wrap: anywhere; }
+#morseText .on span { color: #4ade80; }
+#morseButtons { margin-bottom: 0; }
+#morseButtons button { padding: 6px 12px; font-size: 13px; }
+aside:has(#morse[open]) #fm #fmList { min-height: 134px; }
 small { display: block; margin-top: 3px; color: #8494b0; font-weight: 400; font-size: 12px; }
 #keypad button.down small { color: inherit; }
 kbd { display: inline-block; min-width: 18px; padding: 0 5px; background: #262a32; border: 1px solid #353b46; border-radius: 4px; color: var(--text); font: 12px/1.4 Consolas, monospace; text-align: center; }
-header a { color: #7aa2e0; }
+header a, #stationLists a { color: #7aa2e0; }
 #stationLists { margin-top: 14px; border-top: 1px solid #262a32; padding-top: 12px; }
 #stationLists summary { font-weight: 600; cursor: pointer; }
 #stationLists div, #homeForm { display: flex; gap: 8px; margin: 8px 0; }

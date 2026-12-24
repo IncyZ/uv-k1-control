@@ -183,7 +183,7 @@ async function addLists(files) {
 function showList() {
   const list = loadList(), home = loadHome();
   STATIONS = stationsFrom(list, home);
-  $("listCount").textContent = list.length ? `${list.length.toLocaleString()} station${list.length === 1 ? "" : "s"}. ${home ? "Nearest first" : "Set your location to see the nearest first"}` : "None loaded. Load a CSV or Excel file to see who is on a frequency";
+  $("listCount").textContent = list.length ? `${list.length.toLocaleString()} station${list.length === 1 ? "" : "s"}. ${!list.some(s => s[3] !== null) ? "No places in it, so no distances" : home ? "Nearest first" : "Set your location to see the nearest first"}` : "None loaded. Load a CSV or Excel file to see who is on a frequency";
   $("listClear").hidden = !list.length;
   $("homeText").value = home ? home.join(", ") : "";
   $("homeClear").hidden = !home;
