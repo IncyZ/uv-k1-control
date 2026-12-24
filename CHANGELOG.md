@@ -4,6 +4,8 @@
 
 - Hold button: stay on one frequency, then go back to the same spectrum
 - Single VFO, Dual watch, Cross band and Hold no longer fail now and then with "RxMode wasn't where it should be"
+- On FM with automatic squelch, the page makes the spectrum move on when only static is left on a channel
+- The Spectrum button uses 12.5k bandwidth on FM
 
 ## 0.1.0 (first public version)
 

@@ -415,9 +415,10 @@ const quickCases = () => [
   ...[0, 1].flatMap(vfo => [0, 2].map(rxMode => follows(`airband, arrow ${vfo}, mode ${rxMode}`, { main: AIR_VFO, vfo, rxMode }, 128, 8.33, "AM", "25", 13456688))),
   follows("airband with another step and FM set", { main: { ...AIR_VFO, step: "12.50K", width: "NAR", mode: 0 } }, 128, 8.33, "AM", "25", 13456688),
   follows("2 m", { main: { mhz: 145.5, step: "12.50K", width: "NAR", mode: 0 } }, 128, 12.5, "FM", "12.5", 14470000),
-  follows("a step the spectrum lacks", { main: { mhz: 145.5, step: "9.00K", width: "WIDE", mode: 0 } }, 128, 8.33, "FM", "25", 14496688),
+  follows("2 m, narrowest already", { main: { mhz: 145.5, step: "12.50K", width: "NAR+", mode: 0 } }, 128, 12.5, "FM", "6.25", 14470000),
+  follows("a step the spectrum lacks", { main: { mhz: 145.5, step: "9.00K", width: "WIDE", mode: 0 } }, 128, 8.33, "FM", "12.5", 14496688),
   follows("a very fine step", { main: { mhz: 145.5, step: "0.10K", width: "WIDE", mode: 2 } }, 128, 2.5, "USB", "25", 14534000),
-  follows("a tone instead of the step", { main: { mhz: 145.5, step: "88.5", width: "WIDE", mode: 0 } }, 128, 10, "FM", "25", 14486000),
+  follows("a tone instead of the step", { main: { mhz: 145.5, step: "88.5", width: "WIDE", mode: 0 } }, 128, 10, "FM", "12.5", 14486000),
   follows("the spectrum had a very fine step", { main: AIR_VFO, step: 2 }, 128, 8.33, "AM", "25", 13456688),
   follows("already on the spectrum", { main: AIR_VFO, view: "spectrum" }, 128, 8.33, "AM", "25", 13456688),
   ...[3, 4, 6, 9].flatMap(n => [{ lose: [n] }, { late: n }]).map(fault => follows(`key ${JSON.stringify(fault)}`, { main: AIR_VFO, ...fault }, 128, 8.33, "AM", "25", 13456688)),
@@ -589,6 +590,40 @@ async function loanCase(name, options, wanted, { act = () => {}, was = null, ms 
   if (again && stall > STALL_MS && !got.every(Boolean)) return loanCase(name, options, wanted, { act: act.again?.() ?? act, was, ms, gap }, again - 1);
   return () => check(`strength: ${name}${got.every(Boolean) ? "" : ` (auto ${radio.auto}; was ${reader.was}; keys ${radio.log}; from ${seen[0]}; cuts ${radio.cuts})`}`, got, got.map(() => true));
 }
+// Bursts of { from, ms, dbm }. After each the radio goes on listening to static at -115, until automatic makes it let go or a burst is `clean`.
+async function staticCase(name, options, bursts, wanted, ms) {
+  await slot();
+  const radio = new FakeRadio({ view: "spectrum", level: -117, floor: -125, ...options }), reader = new StrengthReader(new Tuner(radio), () => true, () => true);
+  const open = bursts.map(() => 0);  // ms of static after each
+  let letGo = null, current = -1, last = 0;
+  for (let start = performance.now(), at = 0; at < ms; at = performance.now() - start) {
+    const burst = bursts.findIndex(b => at >= b.from && at < b.from + b.ms);
+    if (burst >= 0 && !(letGo !== null && burst === current)) { current = burst; radio.signal = { mhz: "144.95000", dbm: bursts[burst].dbm + Math.round(Math.sin(at / 90)) }; }
+    else if (radio.signal) {
+      if (burst < 0) open[current] += at - last;
+      radio.signal = { mhz: "144.95000", dbm: -115 + Math.round(Math.sin(at / 170) * 1.5) };
+    }
+    if (radio.signal && radio.auto && reader.seen && letGo === null) letGo = at;
+    if (letGo !== null && at - letGo > 1300) { radio.signal = null; letGo = null; }
+    last = at;
+    radio.show();
+    reader.check(radio.listening);
+    await sleep(50);
+  }
+  leave();
+  const got = wanted(open, radio, reader);
+  return () => check(`static: ${name}${got.every(Boolean) ? "" : ` (${open.map(Math.round)}; keys ${radio.log})`}`, got, got.map(() => true));
+}
+const staticCases = () => [
+  staticCase("closed after a burst", {}, [{ from: 200, ms: 3000, dbm: -100 }], (open, r) => [open[0] > 0, open[0] < 4000, r.auto, !r.signal], 9500),
+  staticCase("closed after short bursts, slowly at first", {}, [{ from: 200, ms: 350, dbm: -100 }, { from: 10000, ms: 350, dbm: -100 }], (open, r) => [open[0] < 7500, open[1] < 4500, r.auto, !r.signal], 17000),
+  staticCase("a long weak signal isn't cut", {}, [{ from: 200, ms: 9000, dbm: -108 }], (open, r) => [r.log.length === 1, !r.auto], 9000),
+  staticCase("a weak signal above known static isn't cut", {}, [{ from: 200, ms: 2500, dbm: -100 }, { from: 9000, ms: 9000, dbm: -111 }], (open, r) => [open[0] < 4000, !r.auto, r.log.length === 3], 17900),
+  staticCase("the key to close is lost", { lose: [2] }, [{ from: 200, ms: 3000, dbm: -100 }], (open, r) => [open[0] < 6500, r.auto, !r.signal], 12000),
+  staticCase("the key to close is late", { late: 2 }, [{ from: 200, ms: 3000, dbm: -100 }], (open, r) => [open[0] < 7500, r.auto, !r.signal], 14000),
+  staticCase("left alone in AM", { mode: 1 }, [{ from: 200, ms: 2000, dbm: -100 }], (open, r) => [r.log.length === 1, !!r.signal], 9000),
+  staticCase("left alone in manual", { auto: false }, [{ from: 200, ms: 2000, dbm: -100 }], (open, r) => [!r.log.length, !!r.signal], 9000),
+];
 const once = (after, job) => { let done = false; return Object.assign(async (radio, reader, at, tuner) => { if (!done && at > after) { done = true; await job(radio, reader, tuner); } }, { again: () => once(after, job) }); };
 const userKey = key => (radio, reader) => { if (!reader.beforeKey(key, false)) radio.press(key); };
 const paidBack = (r, s, seen) => [r.auto, s.was === null, seen[0] < 1200, !r.cuts];
@@ -626,6 +661,7 @@ const ready = { view: "spectrum", countIndex: 0, step: 6, mode: 1 };  // only th
 const stops = text => (radio, result) => [!result.ok, result.text.includes(text)];
 Promise.all([
   ...loanCases(),
+  ...staticCases(),
   ...quickCases(),
   ...holdCases(),
   ...fmCases(),

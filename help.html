@@ -83,7 +83,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <table>
 <tr><th>Button</th><th>What it does</th></tr>
 <tr><td>Main screen</td><td>Goes back to the main screen from anywhere</td></tr>
-<tr><td>Spectrum</td><td>Opens the spectrum around the main frequency, with the main screen's step and bandwidth. Between 118 and 137 MHz it uses AM, 8.33k steps and 25k bandwidth. The squelch starts on automatic, NORM</td></tr>
+<tr><td>Spectrum</td><td>Opens the spectrum around the main frequency, with the main screen's step. FM gets 12.5k bandwidth, which lets in less static. Between 118 and 137 MHz it uses AM, 8.33k steps and 25k bandwidth. The squelch starts on automatic, NORM</td></tr>
 <tr><td>Menu</td><td>Opens the radio's menu</td></tr>
 <tr><td>Single VFO, Dual watch, Cross band</td><td>Change how the radio uses its two frequencies (RxMode)</td></tr>
 <tr><td>Freq / Channel</td><td>Switches between frequencies and stored channels. The radio needs some channels stored</td></tr>
@@ -138,6 +138,9 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 </ol>
 <p>Click a station to play it, and the pencil to name it. A grey name with <strong>?</strong> is a guess at a UK national network from its part of the band. You can also type a frequency and click <strong>Tune</strong>.</p>
 <p>A signal on the radio's main frequency interrupts FM, and the panel says Paused. FM comes back about 5 seconds after it ends.</p>
+
+<h2 id="static">Static after a signal</h2>
+<p>The radio's spectrum can stay on a channel after the signal has ended, because static alone keeps its squelch open. On FM with automatic squelch the page notices this and makes the radio move on, about 3 seconds after the signal ends, or a few seconds more the first time. It doesn't do this in AM, USB or manual squelch.</p>
 
 <h2 id="hold">Hold</h2>
 <p>The spectrum moves on as soon as a signal ends. To stay on one, click <strong>Hold</strong> beside "Listening to" or "Last heard". The radio goes to its main screen on that frequency, with the same FM or AM, and its normal squelch keeps it quiet between transmissions.</p>

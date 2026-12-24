@@ -7,6 +7,8 @@ const LIGHT_ICONS = { on: "0c12216d796d21120c", off: "0c122161616121120c" };
 const RX_MODE_ITEM = [5, 3], RX_MODE_TITLE = "RxMode";  // its number in the radio's full menu list
 const RX_MODES = ["MAIN ONLY", "DUAL RX RESPOND", "CROSS BAND", "MAIN TX DUAL RX", "FULL RX RESPOND", "MAIN TX FULL RX"];
 const MAIN_WIDTHS = { WIDE: "25", NAR: "12.5", "NAR+": "6.25" };
+// Enough for FM voice and data, with less static than 25k.
+const FM_LISTEN = "12.5";
 const AIRBAND = { from: 118, to: 137, step: "8.33", mode: "AM", listen: "25" };
 const HOLD_TIMEOUT_MS = 3000;
 const MENU_READY_MS = 650;  // within half a second of opening, the menu forgets the first digit of a number
@@ -135,7 +137,7 @@ class QuickKeys {
 
   // The radio opens the spectrum with the main frequency in the middle and its FM or AM, but with the step, count
   // and bandwidth the spectrum had last time. This carries the main screen's over, or on airband the settings that suit it.
-  // The radio also keeps its last squelch; this always starts on automatic, NORM.
+  // FM gets 12.5k at most. The radio also keeps its last squelch; this always starts on automatic, NORM.
   async spectrum() {
     const text = await this.openLikeMain();
     this.tuner.onStep("squelch");
@@ -156,7 +158,7 @@ class QuickKeys {
     }, problem);
     const middle = now.start + now.count / 2 * Number(now.step) / 1000;
     const air = middle >= AIRBAND.from && middle < AIRBAND.to;
-    const { step, mode, listen } = air ? AIRBAND : { step: main.step ?? now.step, mode: now.mode, listen: main.listen };
+    const { step, mode, listen } = air ? AIRBAND : { step: main.step ?? now.step, mode: now.mode, listen: now.mode === "FM" && main.listen !== "6.25" ? FM_LISTEN : main.listen };
     if (Number(step) < 2.5) return "Spectrum open";  // no step on the main screen, and the spectrum's own is a very fine one
     const from = (middle - SPECTRUM_COUNTS[0] / 2 * Number(step) / 1000).toFixed(5);
     return `Spectrum: ${await tuner.reach({ from, count: SPECTRUM_COUNTS[0], step, mode, listen })}`;
@@ -518,7 +520,7 @@ class QuickKeys {
 // [name, the radio's own way, what it does, action]
 const QUICK_BUTTONS = [
   ["Main screen", "EXIT", "Leaves the menu, spectrum or FM radio, and stops a scan", q => q.main()],
-  ["Spectrum", "F 5", "Opens the spectrum around the main screen's frequency, with its step and bandwidth and automatic squelch. Airband is always 8.33k AM", q => q.spectrum()],
+  ["Spectrum", "F 5", "Opens the spectrum around the main screen's frequency, with its step and automatic squelch. FM gets 12.5k bandwidth, airband 8.33k steps and AM", q => q.spectrum()],
   ["Menu", "MENU", "Opens the radio's menu", q => q.menu()],
   ["Single VFO", "RxMode", "Shows and listens to one frequency", q => q.receiveMode("MAIN ONLY", "Single VFO")],
   ["Dual watch", "RxMode", "Listens to A and B in turn", q => q.receiveMode("DUAL RX RESPOND", "Dual watch")],
