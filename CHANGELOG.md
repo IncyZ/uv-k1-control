@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Hold button: stay on one frequency, then go back to the same spectrum
+- Single VFO, Dual watch, Cross band and Hold no longer fail now and then with "RxMode wasn't where it should be"
 
 ## 0.1.0 (first public version)
 

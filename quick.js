@@ -9,6 +9,7 @@ const RX_MODES = ["MAIN ONLY", "DUAL RX RESPOND", "CROSS BAND", "MAIN TX DUAL RX
 const MAIN_WIDTHS = { WIDE: "25", NAR: "12.5", "NAR+": "6.25" };
 const AIRBAND = { from: 118, to: 137, step: "8.33", mode: "AM", listen: "25" };
 const HOLD_TIMEOUT_MS = 3000;
+const MENU_READY_MS = 650;  // within half a second of opening, the menu forgets the first digit of a number
 const FIRST_SWEEP_MS = 1500;  // after this automatic has set its squelch line
 const CENTRED_BELOW = 2.5;  // kHz: with steps smaller than this the radio writes the middle frequency, not the left edge
 const RADIO_RANGE = [18e5, 1300e5];  // what the spectrum's frequency entry takes, in units of 10 Hz
@@ -186,6 +187,7 @@ class QuickKeys {
       await this.main();
       try {
         await tuner.pressUntil(KEY.MENU, screen => readMenu(screen)?.level === "categories", "The menu didn't open");
+        await sleep(MENU_READY_MS);
         await tuner.pressUntil(item[0], screen => readMenu(screen)?.level === "list", "The menu's list didn't open");
         await tuner.pressUntil(item[1], shows("list"), `${title} wasn't where it should be in the menu, so nothing was changed`);
         await sleep(SETTLE_MS / 2);  // the value can be drawn after the name
@@ -198,7 +200,7 @@ class QuickKeys {
         await this.main();
         return was;
       } catch (error) {
-        if (!tuner.link.connected || attempt) {
+        if (!tuner.link.connected || attempt === 2) {
           await this.main().catch(() => {});
           throw error;
         }

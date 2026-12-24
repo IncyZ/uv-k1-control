@@ -10,8 +10,9 @@ class FakeRadio {
   // main: the VFO, as { mhz: 135.1, step: "8.33K", width: "WIDE", mode: 1 }; the spectrum then opens around it, as on the radio.
   // tuned: the main screen in full, with typing, as { units: 14550000, bands: { F3: { step: 1250, mode: 0 } } }; bands not given are 12.5k FM.
   // have no effect; late: this one takes 1.9 s. covered: a signal is drawn over the listening bandwidth; "gone": it can't be made out at all. app: false if it isn't installed.
-  constructor({ view = "main", countIndex = 1, step = 12, mode = 0, width = 0, start = 14413125, lose = [], covered = false, app = true, locked = false, gainMenu = false, delay = 20, late = 0, entry = "", vfo = 1, rxMode = 2, squelch = 1, channels = false, channel = false, modeItem = 12, flipped = false, rxItem = 53, main = null, tuned = null, fm = {}, jump, auto = true, noLine = false, level = -122, sense = 1, floor = -130 } = {}) {
+  constructor({ view = "main", countIndex = 1, step = 12, mode = 0, width = 0, start = 14413125, lose = [], covered = false, app = true, locked = false, gainMenu = false, delay = 20, late = 0, entry = "", vfo = 1, rxMode = 2, squelch = 1, channels = false, channel = false, modeItem = 12, wipe = 230, flipped = false, rxItem = 53, main = null, tuned = null, fm = {}, jump, auto = true, noLine = false, level = -122, sense = 1, floor = -130 } = {}) {
     Object.assign(this, { view, countIndex, step, mode, width, start, lose, covered, app, locked, gainMenu, delay, late, entry, vfo, rxMode, squelch, channels, flipped, rxItem, main, modeItem });
+    this.wipe = wipe;
     this.typed = "";
     this.tuned = tuned && { units: tuned.units, bands: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => [`F${n}`, { step: 1250, mode: 0, ...tuned.bands?.[`F${n}`] }])) };
     this.mainSaves = 0;
@@ -109,7 +110,8 @@ class FakeRadio {
         const at = MAIN_STEPS.indexOf(this.band.step) + (key === KEY.SIDE1 ? 1 : -1);
         this.band.step = MAIN_STEPS[at] ?? this.band.step;
       }
-      if (key === KEY.MENU) { this.view = "categories"; this.digits = ""; }
+      // Up to half a second after the menu opens, the radio wipes a half-typed number once (gKeyInputCountdown).
+      if (key === KEY.MENU) { this.view = "categories"; this.digits = ""; setTimeout(() => { this.digits = ""; }, this.wipe); }
       if (!this.fKey) return;
       this.fKey = false;
       if (key === KEY.N5 && this.app) {

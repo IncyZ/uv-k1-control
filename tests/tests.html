@@ -551,7 +551,7 @@ const fmCases = () => [
   ...(fmBuiltIn ? [1, 2, 3, 4] : [2]).flatMap(n => [{ lose: [n] }, { late: n }]).flatMap(fault => [
     fmCase(`tune, key ${JSON.stringify(fault)}`, fault, k => k.tune(1011), (f, s, v, r) => plays(1011)(f, s, v, r).slice(0, 7)),
     fmCase(`tune from a stored station, key ${JSON.stringify(fault)}`, { ...fault, fm: { isMr: true, stored: STORED } }, k => k.tune(1011), (f, s, v, r) => [...plays(1011)(f, s, v, r).slice(0, 7), Object.keys(f.stored).length === 5])]),
-  fmCase("seek finds the next station", {}, async k => { await k.seek(); await k.tuner.until(s => readFm(s)?.units === 971, "", 8000); await k.settle(); }, plays(971)),
+  fmCase("seek finds the next station", {}, async k => { await k.seek(); await k.tuner.until(s => readFm(s)?.units === 971, "", 8000); await sleep(FM_FOUND_MS); await k.settle(); }, plays(971)),
   fmCase("seek carries on from a stored station", { fm: { isMr: true, channel: 6, stored: STORED } }, async k => { await k.seek(); await k.tuner.until(s => readFm(s)?.units === 1017, "", 8000); await k.settle(); }, (f, s) => [s.ok, f.units === 1017, Object.keys(f.stored).length === 5]),
   fmCase("seek stopped", { fm: { onAir: [], tick: 100 } }, async k => { await k.seek(); return k.seek(); }, (f, s, v) => [s.ok, v === "Stopped", !f.scan]),
   ...[false, true].flatMap(isMr => [1, 6].map(channel => fmCase(`read the stored stations, ${isMr ? "on" : "off"} them, from ${channel}`, { fm: { isMr, channel, units: 971, stored: STORED } }, k => k.readStored(),
