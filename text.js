@@ -14,7 +14,12 @@ const PAGE_FONTS = LETTER_STYLES.map(({ small, bold, medium, caps, tall }) => [
   { glyphs: STATUS, width: 5, pitch: 6, pages: 1, top: 0, cap: 7, weight: 600, statusOnly: true },
 ].map(font => ({ ...font, lookup: lookupFor(font.glyphs) })));
 const TINY_LOOKUP = lookupFor(TINY);
-const DIGIT_LOOKUPS = DIGIT_SETS.map(set => ({ ...set, lookup: lookupFor(set.glyphs) }));
+// middles: what a digit's middle column can look like, to rule out most places without comparing all of it.
+const DIGIT_LOOKUPS = DIGIT_SETS.map(set => {
+  const middle = set.count >> 1, byte = (hex, i) => parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  const middles = new Set(Object.values(set.glyphs).map(hex => byte(hex, middle) | byte(hex, set.count + middle) << 8));
+  return { ...set, lookup: lookupFor(set.glyphs), middle: set.from + middle, middles };
+});
 
 // Glyph -> every character drawn that way.
 function lookupFor(glyphs) {
@@ -51,7 +56,20 @@ function settle(options) {
 
 // Returns { runs, pixels, cursor }: text runs, the screen's pixels with that text taken out,
 // and which letter of a name is being edited, or null.
+// Several parts of the page read the same screen, and reading is most of the page's work, so the last few are kept.
+// Everyone gets a copy, because findShapes() takes its shapes out of the pixels.
+const SCREENS_KEPT = 8;
+const screensRead = [];  // newest first
+
 function findText(screen) {
+  const at = screensRead.findIndex(kept => kept.screen.every((bits, i) => bits === screen[i]));
+  const kept = at < 0 ? { ...readText(screen), screen: screen.slice() } : screensRead.splice(at, 1)[0];
+  screensRead.unshift(kept);
+  if (screensRead.length > SCREENS_KEPT) screensRead.pop();
+  return { runs: kept.runs.map(run => ({ ...run })), pixels: kept.pixels.slice(), cursor: kept.cursor, screen };
+}
+
+function readText(screen) {
   const pixels = new Uint8Array(WIDTH * HEIGHT);
   for (let i = 0; i < pixels.length; i++) pixels[i] = (screen[i >> 3] >> (i & 7)) & 1;
   const runs = [];
@@ -252,7 +270,8 @@ function findNameEditor(column, fill, runs, style) {
 
 // The large digit in the 13 columns from x: { char, segments }, or null.
 function readDigit(byteAt, x) {
-  for (const { from, count, lookup, segments } of DIGIT_LOOKUPS) {
+  for (const { from, count, lookup, segments, middle, middles } of DIGIT_LOOKUPS) {
+    if (!middles.has(byteAt(x + middle, 0) | byteAt(x + middle, 1) << 8)) continue;
     let hex = "";
     for (let page = 0; page < 2; page++) for (let i = from; i < from + count; i++) hex += HEX[byteAt(x + i, page)];
     const char = lookup.get(hex);

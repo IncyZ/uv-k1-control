@@ -160,6 +160,24 @@ for (const step of SIDE_LABELS[0].texts) for (const listen of ["25k", "12.5k", "
   const screen = labelledScreen(step, listen), found = findShapes(findText(screen)), read = readSpectrum(screen);
   check(`labels under strong signals: ${step} ${listen}`, [step, listen].map(t => found.runs.some(r => r.y === 15 && r.text.trim() === t)).concat(`${read.step}k`, `${read.listen}k`, found.pixels.subarray(15 * WIDTH, 21 * WIDTH).some(Boolean)), [true, true, step, listen, false]);
 }
+// A signal that has just stopped: its held peak still reaches into a label, but the trace is down again. No dot of the peak may be left over.
+// A sample: every label with rows 16 to 31 passed on 2026-12-24, but takes too long for each run.
+const peakUnderLabel = (() => {
+  const wrong = [];
+  SIDE_LABELS.forEach(({ x: left, texts }, side) => texts.filter(t => ["8.33k", "12.50k", "100.00k", "6.25k", "  25k"].includes(t)).forEach(text => {
+    for (let at = left; at < Math.min(WIDTH, left + 26); at++) for (const row of [16, 17, 21]) {
+      const tops = Array.from({ length: 128 }, (_, x) => Math.round(45 - hump(x, at, 7, 1.2)));
+      const holds = tops.map((y, x) => x === at ? row : y);
+      const { screen } = spectrumScreen({ tops, holds, squelch: 42, marker: at, sparse: true }), pen = fakePen(screen);
+      pen.tiny("128x", 0, 9); pen.tiny(side ? "12.50k" : text, 0, 15); pen.tiny(side ? text : "  25k", 108, 15);
+      const { runs, pixels } = findShapes(findText(screen));
+      if (pixels.subarray(15 * WIDTH, 48 * WIDTH).some(Boolean)) wrong.push(`${text.trim()} ${at} ${row} dots`);
+      if (!runs.some(r => r.y === 15 && r.x >= left && r.text.trim() === text.trim())) wrong.push(`${text.trim()} ${at} ${row} label`);
+    }
+  }));
+  return wrong;
+})();
+check("a held peak under a label leaves no dots", [peakUnderLabel.length, ...peakUnderLabel.slice(0, 8)], [0]);
 const captured = graphOf(real("spectrum"));
 check("captured spectrum", [captured.graph.squelch, captured.graph.marker, captured.graph.tops[16], captured.graph.holds[16], captured.left], [27, 65, 38, 36, 0]);
 [[62, 80, 5, -117], [118, 30, 9, -60], [0, 45, 0, -150], [37, null, 3, -129]].forEach(([value, squelch, strength, dbm]) => {
@@ -344,6 +362,7 @@ const follows = (name, options, ...wanted) => quickCase(`spectrum follows the ma
 const PLACES = ["main", "categories", "list", "setting", "spectrum", "closeup", "entry", "fm", "finder"];
 const quickCases = () => [
   ...PLACES.map(view => quickCase(`main screen from ${view}`, { view, gainMenu: view === "closeup", entry: view === "entry" ? "145." : "" }, pressButton("Main screen"), (r, s) => [s.ok, r.view === "main", !r.saves])),
+  ...[{ auto: false }, { auto: false, sense: 2 }, { sense: 0 }, { auto: false, lose: [3] }, { auto: false, late: 3 }].map(o => quickCase(`spectrum starts on A:NORM ${JSON.stringify(o)}`, o, pressButton("Spectrum"), (r, s) => [s.ok, r.view === "spectrum", r.auto, r.sense === 1])),
   ...PLACES.map(view => quickCase(`spectrum from ${view}`, { view }, pressButton("Spectrum"), (r, s) => [s.ok, r.view === "spectrum"])),
   ...[0, 1].flatMap(vfo => [0, 2].map(rxMode => follows(`airband, arrow ${vfo}, mode ${rxMode}`, { main: AIR_VFO, vfo, rxMode }, 128, 8.33, "AM", "25", 13456688))),
   follows("airband with another step and FM set", { main: { ...AIR_VFO, step: "12.50K", width: "NAR", mode: 0 } }, 128, 8.33, "AM", "25", 13456688),

@@ -139,6 +139,6 @@ function showNames() {
     return item;
   }));
   const more = stations.length - NAMES_SHOWN;
-  $("namesNote").textContent = !stations.length ? (STATIONS.length ? "Nobody in your lists on this frequency." : "No list of station names is loaded.")
+  $("namesNote").textContent = !stations.length ? (STATIONS.length ? "" : "No list of station names is loaded.")
     : [more > 0 ? `and ${more} more` : "", use && `UK use: ${use.name}`].filter(Boolean).join(" · ");
 }

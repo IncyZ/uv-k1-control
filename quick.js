@@ -133,7 +133,16 @@ class QuickKeys {
 
   // The radio opens the spectrum with the main frequency in the middle and its FM or AM, but with the step, count
   // and bandwidth the spectrum had last time. This carries the main screen's over, or on airband the settings that suit it.
+  // The radio also keeps its last squelch; this always starts on automatic, NORM.
   async spectrum() {
+    const text = await this.openLikeMain();
+    this.tuner.onStep("squelch");
+    await this.setSquelchMode(true);
+    await this.setSense("NORM");
+    return `${text}, squelch automatic`;
+  }
+
+  async openLikeMain() {
     const { tuner } = this;
     await this.main();
     const main = mainSettings(this.screen);
@@ -498,7 +507,7 @@ class QuickKeys {
 // [name, the radio's own way, what it does, action]
 const QUICK_BUTTONS = [
   ["Main screen", "EXIT", "Leaves the menu, spectrum or FM radio, and stops a scan", q => q.main()],
-  ["Spectrum", "F 5", "Opens the spectrum around the main screen's frequency, with its step and bandwidth. Airband is always 8.33k AM", q => q.spectrum()],
+  ["Spectrum", "F 5", "Opens the spectrum around the main screen's frequency, with its step and bandwidth and automatic squelch. Airband is always 8.33k AM", q => q.spectrum()],
   ["Menu", "MENU", "Opens the radio's menu", q => q.menu()],
   ["Single VFO", "RxMode", "Shows and listens to one frequency", q => q.receiveMode(KEY.N0, "MAIN ONLY", "Single VFO")],
   ["Dual watch", "RxMode", "Listens to A and B in turn", q => q.receiveMode(KEY.N1, "DUAL RX RESPOND", "Dual watch")],

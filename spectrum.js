@@ -146,11 +146,14 @@ function findSpectrum(on, byte, erase, status = null) {
   }
 
   const holds = columns.map(x => {
-    let hold = null;
+    let hold = null, letters = false;
     for (let y = GRAPH.top; above(x, y); y++) {
       if (!on(x, y) || (y === squelch && x % 2 === 0)) continue;
-      if (!inBody(x, y)) return null;  // not a dotted trace
-      hold ??= y;
+      if (!inBody(x, y)) {
+        if (!besideGraph(x, y)) return null;  // not a dotted trace
+        letters = true;  // a label the peak has made unreadable; restoreLabels() puts it back
+        hold = null;
+      } else if (!(letters && besideGraph(x, y))) hold ??= y;
     }
     return hold;
   });
@@ -188,6 +191,7 @@ const SIDE_LABELS = [
   { x: 108, texts: ["6.25k", "12.5k", "  25k"] },
 ];
 const LABEL_TOP = 15, LABEL_ROWS = 6, LETTER_PITCH = 4;
+const besideGraph = (x, y) => y < LABEL_TOP + LABEL_ROWS && SIDE_LABELS.some(side => x >= side.x && x < side.x + 7 * LETTER_PITCH);
 
 // The label under a signal, or null. The signal only adds dots, so all of the label's own are there.
 function coveredLabel(screen, { x, texts }) {
@@ -214,9 +218,9 @@ function restoreLabels(runs, screen, erase) {
   for (const side of SIDE_LABELS) {
     const right = side.x + Math.max(...side.texts.map(t => t.length)) * LETTER_PITCH;
     const beside = run => run.y >= LABEL_TOP - 1 && run.y < LABEL_TOP + LABEL_ROWS && run.x >= side.x && run.x < right;
-    if (runs.some(run => beside(run) && side.texts.some(t => t.trim() === run.text.trim()))) continue;
     const text = coveredLabel(screen, side);
-    if (!text) continue;
+    // With a peak on its first digit, 12.50k can still be read, but as 2.50k.
+    if (!text || runs.some(run => beside(run) && run.text.trim() === text.trim())) continue;
     const shown = text.trim(), x = side.x + (text.length - shown.length) * LETTER_PITCH, width = shown.length * LETTER_PITCH;
     runs = [...runs.filter(run => !beside(run)), { text: shown, x, y: LABEL_TOP, width, cap: 5, weight: 700, inverse: false, outline: true }];
     for (let i = x; i < Math.min(WIDTH, x + width); i++) for (let y = LABEL_TOP; y < LABEL_TOP + LABEL_ROWS; y++) erase(i, y);
