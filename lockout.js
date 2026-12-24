@@ -82,9 +82,9 @@ async function checkLockouts() {
   radioSkips = "";
   $("lockoutStatus").textContent = "";
   const pending = tuner.clearSkipped();
-  updatePresets();
+  updateButtons();
   const cleared = await pending;
-  updatePresets();
+  updateButtons();
   // The radio can only forget all of them together. Those still listed are skipped again when they come up.
   if (cleared) for (const lockout of lockouts) lockout.sent = false;
   else $("lockoutStatus").textContent = "The radio may still be skipping it. Check the step, then press 1 and 7 on the keypad to clear that.";

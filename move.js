@@ -56,7 +56,7 @@ async function clicked(what, by, button) {
   } finally {
     clicks.length = 0;
     tuner.moving = false;
-    updatePresets();
+    updateButtons();
   }
 }
 
@@ -140,4 +140,4 @@ function placeControls(boxWidth, screenWidth, unitX, unitY) {
     control.style[edge === "left" ? "right" : "left"] = beside ? `${side + screenWidth + (roomy ? SIDE_GAP : 4)}px` : "";
   });
 }
-updatePresets();
+updateButtons();

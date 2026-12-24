@@ -32,7 +32,6 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <ol>
 <li><a href="#start">Getting started</a></li>
 <li><a href="#screen">Screen and keypad</a></li>
-<li><a href="#presets">Band presets</a></li>
 <li><a href="#quick">Quick buttons</a></li>
 <li><a href="#spectrum">Using the spectrum</a></li>
 <li><a href="#favourites">Favourite bands</a></li>
@@ -78,11 +77,6 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p><strong>Save screenshot</strong> saves the radio's screen as a picture.</p>
 <p class="note"><strong>For listening only.</strong> There is no transmit button, and the firmware refuses PTT over this link. But the keypad is the radio's real keypad. If you switch on VOX, or press a side key you have set to send a tone, the radio could still transmit. So could the radio's own PTT button.</p>
 
-<h2 id="presets">Band presets</h2>
-<p>The dashed buttons below the keypad each show one band on the spectrum. They set the range, step and FM or AM for you, in a few seconds. The line under the buttons says what is happening.</p>
-<p>× removes one you don't need. <strong>Restore removed presets</strong> brings them all back.</p>
-<p>They are UK bands. For others, set the spectrum up yourself and save it as a <a href="#favourites">favourite</a>.</p>
-
 <h2 id="quick">Quick buttons</h2>
 <p>Each does a job that takes several presses on the radio. The small print shows how to do it by hand.</p>
 <table>
@@ -127,6 +121,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li>Type a name and press Enter.</li>
 </ol>
 <p>It saves the range, step, mode, bandwidth and squelch. Click a favourite to put all of that back.</p>
+<p>The list starts empty. For a first one on the 2 m amateur band, set the main screen to 145.000 MHz, click <strong>Spectrum</strong>, then save it.</p>
 <ul>
 <li><strong>Save over</strong> replaces a favourite with what the spectrum shows now.</li>
 <li>The pencil renames it and × deletes it. × and Save over ask for a second click, because neither can be undone.</li>
@@ -167,7 +162,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p>A name means that station is <em>listed</em> there. It doesn't prove who is talking.</p>
 
 <h2 id="file">Save and load your settings</h2>
-<p><strong>Save to file</strong> puts your favourites, FM stations, permanent lockouts and removed presets in a small file in your downloads. Do this now and then: the page keeps them only in your browser, and clearing its data deletes them.</p>
+<p><strong>Save to file</strong> puts your favourites, FM stations and permanent lockouts in a small file in your downloads. Do this now and then: the page keeps them only in your browser, and clearing its data deletes them.</p>
 <p><strong>Load from file</strong> says what is in a file, then asks:</p>
 <ul>
 <li><strong>Add to mine</strong> keeps everything you have and adds what is new. Use this for a file from somebody else.</li>
@@ -183,8 +178,8 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><td>It won't connect</td><td>Close other programs that use the radio, and other tabs with this page. Unplug the radio, plug it in again, then click Connect</td></tr>
 <tr><td>It connects, but no screen appears</td><td>The firmware may not support it. Check the version shown when the radio starts</td></tr>
 <tr><td>Parts of the screen are missing</td><td>Wait a few seconds. If they stay missing, click Disconnect, wait two seconds, and click Connect</td></tr>
-<tr><td>A preset or the Spectrum button fails on v8</td><td>In v8 the spectrum is an app. Open Apps in <a href="https://armel.github.io/uvstudio/">UV Studio</a> and install Spectrum. FM is an app too in the Fusion edition</td></tr>
-<tr><td>A preset or button stops halfway</td><td>Click it again. If it keeps failing, click <strong>Save details</strong> and attach the file to a problem report</td></tr>
+<tr><td>The Spectrum button or a favourite fails on v8</td><td>In v8 the spectrum is an app. Open Apps in <a href="https://armel.github.io/uvstudio/">UV Studio</a> and install Spectrum. FM is an app too in the Fusion edition</td></tr>
+<tr><td>A button or favourite stops halfway</td><td>Click it again. If it keeps failing, click <strong>Save details</strong> and attach the file to a problem report</td></tr>
 <tr><td>"The radio's keys are locked"</td><td>Click <strong>Lock keys</strong>, or hold F on the radio</td></tr>
 <tr><td>Only 2 to 4 fps</td><td>That is normal when nothing on the screen moves</td></tr>
 <tr><td>A frequency you typed isn't the one you hear</td><td>The radio may be in cross band (XB at the top). Click <strong>Single VFO</strong></td></tr>

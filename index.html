@@ -12,7 +12,7 @@
 <body>
   <header>
     <h1>UV-K1 Control</h1>
-    <span id="firmware" title="This control panel is set up for this firmware: Service edition, f4hwn.service.v7.0.0.bin">F4HWN v7.0.0</span>
+    <span id="firmware" title="This control panel is set up for this firmware: Service edition, f4hwn.service.v7.0.0.bin">F4HWN v7.0.0 Service</span>
     <span id="status" role="status"></span>
     <span id="fps"></span>
     <a href="help.html" target="_blank">Guide</a>
@@ -59,7 +59,7 @@
         <p id="bandHelp">Set the spectrum up how you like it, then click Save band + settings.</p>
         <ul id="bandList" hidden></ul>
         <div id="files" role="group" aria-label="Settings file">
-          <button id="fileSave" title="Saves your favourites, FM stations, lockouts and removed presets to a file">Save to file</button>
+          <button id="fileSave" title="Saves your favourites, FM stations and lockouts to a file">Save to file</button>
           <button id="fileLoad" title="Loads a file made with Save to file. It asks before it changes anything">Load from file</button>
           <input type="file" id="fileChoice" accept=".json,application/json" hidden>
         </div>
@@ -109,16 +109,12 @@
           spectrum screen <kbd>5</kbd> starts entry and <kbd>*</kbd> is the point.</p>
         </details>
         <p>For listening: PTT is blocked over this link. VOX, or a side key set to send a tone, could still transmit.</p>
-        <div id="presets" role="group" aria-label="Band presets"></div>
-        <p id="presetStatus" role="status"></p>
-        <button id="presetDetails" hidden>Save details</button>
-        <button id="restorePresets" hidden>Restore removed presets</button>
-      </div>
-      <div>
         <h2>Quick buttons</h2>
         <div id="quick" role="group" aria-label="Quick buttons"></div>
         <p id="quickStatus" role="status"></p>
         <button id="quickDetails" hidden>Save details</button>
+      </div>
+      <div>
         <section id="fm" aria-label="FM radio">
           <h2>FM radio</h2>
           <div id="fmNow">
@@ -162,7 +158,7 @@
   <script src="tune.js"></script>
   <script src="strength.js"></script>
   <script src="app.js"></script>
-  <script src="presets.js"></script>
+  <script src="buttons.js"></script>
   <script src="quick.js"></script>
   <script src="bands.js"></script>
   <script src="move.js"></script>

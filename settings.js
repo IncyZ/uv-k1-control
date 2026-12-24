@@ -14,7 +14,6 @@ function settingsNow() {
     favouriteBands: loadBands(),
     fmStations: fmList.map(({ units, name }) => ({ units, name })),
     lockouts: lockouts.filter(l => l.until === null).map(({ units, name }) => ({ units, name })),
-    removedPresets: removedPresets(),
   };
 }
 
@@ -42,7 +41,6 @@ function readSettings(text) {
     bands: take(file.favouriteBands, cleanBand, b => b.name.toLowerCase()),
     fm: take(file.fmStations, s => inRange(s?.units, FM_LOW, FM_HIGH) ? { units: s.units, name: shortText(s.name, 40) } : null, s => s.units),
     lockouts: take(file.lockouts, l => inRange(l?.units, ...RADIO_RANGE) ? { units: l.units, name: shortText(l.name, 80), until: null, sent: false } : null, l => l.units),
-    removed: take(file.removedPresets, name => PRESETS.some(p => p.name === name) ? name : null, name => name),
   };
   return { ...settings, skipped };
 }
@@ -75,7 +73,7 @@ function closeSettings() {
 }
 
 function useSettings(replace) {
-  const { bands, fm: stations, lockouts: locked, removed } = settingsToLoad;
+  const { bands, fm: stations, lockouts: locked } = settingsToLoad;
   closeSettings();
   try {
     let done;
@@ -85,10 +83,6 @@ function useSettings(replace) {
         endLockouts([...lockouts], "now");
         lockouts = locked;
         saveLockouts();
-      }
-      if (removed) {
-        localStorage.setItem(REMOVED_STORE, JSON.stringify(removed));
-        showPresets();
       }
       if (stations) {
         fmList = stations;

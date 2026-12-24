@@ -305,7 +305,7 @@ function showFm() {
   const name = units && !fmShown.scan ? fmStation(units)?.name || fmGuess(units) : "";
   $("fmName").textContent = fmPaused ? "Signal on the main frequency" : fmShown?.scan ? "Looking for stations…" : name && !fmStation(units)?.name ? `${name} ?` : name;
   for (const item of $("fmList").children) item.classList.toggle("on", !!units && !fmShown.scan && item.dataset.units === String(units));
-  updatePresets();
+  updateButtons();
   update();  // the name on the radio's screen
 }
 
@@ -363,9 +363,9 @@ async function useFm(name, action) {
   tuner.onStep = step => sayFm(`${name}: ${step}`);
   let value;
   const pending = tuner.run(async () => { value = await action(); return typeof value === "string" ? value : ""; });
-  updatePresets();
+  updateButtons();
   const result = await pending;
-  updatePresets();
+  updateButtons();
   sayFm(result.text, result.ok);
   return result.ok ? value : null;
 }

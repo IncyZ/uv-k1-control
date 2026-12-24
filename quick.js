@@ -334,7 +334,7 @@ class QuickKeys {
     return "Manual: move the squelch line with Squelch − and Squelch +";
   }
 
-  // What the spectrum shows now, as a preset with its squelch. From another screen it opens the spectrum
+  // What the spectrum shows now, as a band with its squelch. From another screen it opens the spectrum
   // first, or with onlyHere it stops, so a saved band isn't replaced by something nobody has seen.
   async readBand(onlyHere = false) {
     const { tuner } = this;
@@ -539,10 +539,10 @@ async function useQuick(name, action, button, say = sayQuick) {
   tuner.onStep = step => say(`${name}: ${step}`);
   button.classList.add("down");
   const pending = tuner.run(() => action(quick));
-  updatePresets();
+  updateButtons();
   const result = await pending;
   button.classList.remove("down");
-  updatePresets();
+  updateButtons();
   say(result.text, result.ok);
 }
 
@@ -559,4 +559,4 @@ $("quick").append(...QUICK_BUTTONS.map(([name, keys, about, action]) => {
   return button;
 }));
 $("quickDetails").addEventListener("click", saveDetails);
-updatePresets();
+updateButtons();

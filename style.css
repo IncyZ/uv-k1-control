@@ -122,22 +122,11 @@ aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
 #keypad .exit { color: #fbb32b; }
 #keypad .side { grid-column: span 2; font-size: 16px; }
 #keypad button.down { background: var(--blue); color: #fff; }
-#presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
-#presets h2 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; }
-.preset { position: relative; }
-.preset .tune { width: 100%; height: 100%; min-height: 72px; padding: 15px 4px 7px; background: #262a32; border: 1px dashed #4a5262; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
-.preset .tune.down { background: var(--blue); color: #fff; opacity: 1; }
-.preset .tune.down small { color: inherit; }
-.preset small { font: 11.5px Consolas, monospace; white-space: nowrap; }
-.preset .remove { position: absolute; top: 0; right: 0; padding: 2px 7px 6px; background: none; color: #ef4444; font-size: 15px; line-height: 1; }
 @media (min-width: 1500px) {
   aside { flex-basis: 782px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
   /* Low enough for both columns to fit a 3440x1270 window. The station list fills what is left. */
   #keypad { grid-template-rows: repeat(4, 66px) 50px; }
   #lockButtons button { min-height: 50px; }
-  #presets { margin-top: 12px; gap: 7px 8px; }
-  #presets h2 { margin-top: 0; }
-  .preset .tune { min-height: 66px; padding: 12px 4px 5px; }
   aside > div:last-child, #fm { display: flex; flex-direction: column; }
   #fm { flex: 1; }
   #quickDetails, #fmDetails { align-self: flex-start; }
@@ -155,9 +144,9 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #quick small { margin-top: 2px; color: #7aa2e0; font: 11.5px Consolas, monospace; }
 #quick button.down { background: var(--blue); color: #fff; opacity: 1; }
 #quick button.down small { color: inherit; }
-#presetStatus, #quickStatus, #fmStatus { min-height: 20px; margin: 8px 0; }
-#quickStatus.problem, #bands #bandStatus.problem, #presetStatus.problem, #fmStatus.problem { color: #fbbf24; }
-#restorePresets, #presetDetails, #quickDetails, #bandDetails, #fmDetails { margin-bottom: 12px; font-size: 13px; padding: 6px 12px; }
+#quickStatus, #fmStatus { min-height: 20px; margin: 8px 0; }
+#quickStatus.problem, #bands #bandStatus.problem, #fmStatus.problem { color: #fbbf24; }
+#quickDetails, #bandDetails, #fmDetails { margin-bottom: 12px; font-size: 13px; padding: 6px 12px; }
 #fmNow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: #0a2a6a; border-radius: 10px; }
 #fmNow strong { display: block; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 #fmNow span { display: block; min-height: 20px; }

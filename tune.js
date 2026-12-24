@@ -18,7 +18,7 @@ class Tuner {
     this.busy = false;
     this.onStep = () => {};  // called with a few words on what is being set
     this.before = async () => {};  // done first in every job; see strength.js
-    this.log = [];           // the last preset's steps and keys
+    this.log = [];           // the last job's steps and keys
     this.startedAt = 0;
     this.unlessLost = error => { if (!this.link.connected) throw error; };
   }

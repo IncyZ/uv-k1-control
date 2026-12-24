@@ -39,7 +39,7 @@ function storeBands(bands) {
 // "144.2–145.8 · FM 128x 12.5k · 25k wide · squelch -118"
 function bandDetails(band) {
   const { auto, sense, level } = band.squelch;
-  return [presetRange(band), `${band.mode} ${band.count}x ${Number(band.step)}k`, `${band.listen}k wide`,
+  return [bandRange(band), `${band.mode} ${band.count}x ${Number(band.step)}k`, `${band.listen}k wide`,
     `squelch ${auto ? `auto${sense ? ` ${sense}` : ""}` : level}`].join(" · ");
 }
 
@@ -108,7 +108,7 @@ function showBands() {
   }));
   $("bandList").hidden = !bands.length;
   $("bandHelp").hidden = !!bands.length;
-  updatePresets();
+  updateButtons();
 }
 
 async function saveOver(keys, name) {
@@ -156,7 +156,7 @@ async function askBandName(keys) {
   const band = await keys.readBand();
   bandToSave = band;
   $("bandForm").hidden = false;
-  $("bandName").value = presetRange(band);
+  $("bandName").value = bandRange(band);
   $("bandName").focus();
   $("bandName").select();
   return `${bandDetails(band)}. Type a name, then click Save`;
@@ -169,7 +169,7 @@ $("saveBand").addEventListener("click", event => {
 $("bandForm").addEventListener("submit", event => {
   event.preventDefault();
   if (!bandToSave) return;
-  const typed = $("bandName").value.trim() || presetRange(bandToSave), bands = loadBands();
+  const typed = $("bandName").value.trim() || bandRange(bandToSave), bands = loadBands();
   const at = bands.findIndex(b => sameName(b.name, typed)), name = bands[at]?.name ?? typed;
   const band = { name, ...bandToSave };
   if (at < 0) bands.push(band); else bands[at] = band;

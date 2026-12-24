@@ -1,9 +1,9 @@
-# Drives the real page in headless Edge. Usage: python check.py OUTPUT_FOLDER [sim] [refresh | cable | presets | quick | fm] [basic]
+# Drives the real page in headless Edge. Usage: python check.py OUTPUT_FOLDER [sim] [refresh | cable | names | quick | fm] [basic]
 # "sim" uses simradio.py; without it the real radio on COM3 is used (nothing else may hold the port).
 # "cable" checks the 2-pin cable option; use it with sim.
 # "basic" makes the simulated firmware lack the nudge request.
 # "refresh" times how long the whole screen takes to arrive after a page refresh.
-# "presets" clicks the band presets, with tests/fake-radio.js in place of the radio; use it with sim.
+# "names" checks the station names, lockouts and layout, with tests/fake-radio.js in place of the radio; use it with sim.
 # "quick" does the same for the quick buttons, and "fm" for the FM radio panel. They can run side by side.
 # "part2" and "part3" run their third of tests/tests.html and nothing else; the plain check runs the first, so run all three.
 # Only the others open tests/tests.html: several copies of it at once slow each other down until its timings slip.
@@ -12,7 +12,7 @@ import base64, json, pathlib, subprocess, sys, tempfile, threading, time, urllib
 import serial, websocket
 S = sys.argv[1]
 if "sim" in sys.argv: import simradio; serial.Serial = simradio.Serial
-PORT = 9377 + 2 * ("refresh" in sys.argv) + 4 * ("cable" in sys.argv) + 8 * ("basic" in sys.argv) + 16 * ("presets" in sys.argv) + 32 * ("quick" in sys.argv) + 64 * ("fm" in sys.argv) + 128 * ("part2" in sys.argv) + 256 * ("part3" in sys.argv)
+PORT = 9377 + 2 * ("refresh" in sys.argv) + 4 * ("cable" in sys.argv) + 8 * ("basic" in sys.argv) + 16 * ("names" in sys.argv) + 32 * ("quick" in sys.argv) + 64 * ("fm" in sys.argv) + 128 * ("part2" in sys.argv) + 256 * ("part3" in sys.argv)
 ROOT_PATH = pathlib.Path(__file__).resolve().parents[2]; ROOT = ROOT_PATH.as_uri() + "/"
 prof = tempfile.mkdtemp(dir=S)
 # Without Edge's own background jobs, and after everything else on the computer. Run at most two checks at once on a two-core processor.
@@ -63,13 +63,13 @@ ink = lambda: ev("link.frame.screen.reduce((s,b)=>s+b.toString(2).replace(/0/g,'
 try:
     call("Runtime.enable"); call("Page.enable"); call("Runtime.addBinding", name="toRadio")
     part = "3" if "part3" in sys.argv else "2" if "part2" in sys.argv else "1"
-    unit = not any(a in sys.argv for a in ("presets", "quick", "fm")); end = time.time() + 90
+    unit = not any(a in sys.argv for a in ("names", "quick", "fm")); end = time.time() + 90
     if unit: call("Page.navigate", url=ROOT + "tests/tests.html#" + part)
     while unit and time.time() < end and not ev("/All passed|FAILED/.test(document.getElementById('out')?.textContent)"): time.sleep(.1)
     if unit: print(ev("out.textContent"))
     if part != "1": print("errors:", errors); raise SystemExit
     call("Page.navigate", url=ROOT + "index.html"); time.sleep(.7)
-    print("file page: secure", ev("isSecureContext"), "real Web Serial present", ev("'serial' in navigator"), "ports", any(a in sys.argv for a in ("presets", "quick", "fm")) or ev("navigator.serial.getPorts().then(p=>p.length)"), state())
+    print("file page: secure", ev("isSecureContext"), "real Web Serial present", ev("'serial' in navigator"), "ports", any(a in sys.argv for a in ("names", "quick", "fm")) or ev("navigator.serial.getPorts().then(p=>p.length)"), state())
     call("Page.addScriptToEvaluateOnNewDocument", source="""
       (()=>{ let granted=!!sessionStorage.fakeCable, ctl; const hex=a=>[...a].map(b=>b.toString(16).padStart(2,'0')).join('');
       const port={ getInfo:()=>sessionStorage.fakeCable?{usbVendorId:0x1A86,usbProductId:0x7523}:{usbVendorId:0x36B7}, async open(o){ window.baud=o.baudRate; window.opens=(window.opens||0)+1;
@@ -85,10 +85,10 @@ try:
     threading.Thread(target=pump, daemon=True).start()
     call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("before click", state())
     mouse("document.getElementById('connect')"); time.sleep(3); print("after click", state()); shot("w_live.png")
-    if any(a in sys.argv for a in ("presets", "quick", "fm")):
+    if any(a in sys.argv for a in ("names", "quick", "fm")):
         call("Emulation.setDeviceMetricsOverride", width=1300, height=1080, deviceScaleFactor=1, mobile=False)
         fake = "\n".join((ROOT_PATH / "tests" / f).read_text(encoding="utf-8").replace('"use strict";', "") for f in ("spectrum-screen.js", "menu-screen.js", "fake-fm.js", "fake-radio.js"))
-        mouse("$('disconnect')"); time.sleep(.5); print("not connected: buttons off", ev("[...document.querySelectorAll('.preset .tune')].map(b => b.disabled).join()"))
+        mouse("$('disconnect')"); time.sleep(.5); print("not connected: buttons off", ev("[...document.querySelectorAll('#quick button')].map(b => b.disabled).join()"))
         ev("(0,eval)(" + json.dumps(fake + """;globalThis.fakeRadio = new FakeRadio({ delay: 60, countIndex: 0, step: 7, jump: 80000 });
           link.press = (k, l) => fakeRadio.press(k, l);
           fakeRadio.onFrame = () => { link.frame = fakeRadio.frame; link.onChange(); };
@@ -117,19 +117,15 @@ try:
             while time.time() < end and not ev("$('fmStatus').textContent.includes('stations in the radio')"): time.sleep(.1)
             step("scan finished", None); step("scan asked, not confirmed", "$('fmScan')", 5.5); print("  button:", ev("$('fmScan').textContent"))
             step("remove 89.9", "document.querySelector('[data-units=\"899\"] .remove')"); 
-            if ev("PRESETS.length"): step("preset while FM is on", "document.querySelectorAll('.preset .tune')[0]"); print("  preset:", ev("$('presetStatus').textContent"))
-            if ev("PRESETS.length"): step("on again", "$('fmPower')")
             step("off", "$('fmPower')")
             call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("after a refresh:", ev("[$('fmCount').textContent, fmStation(1052)?.name, fmStation(1056)?.name, !fmStation(899)].join(' | ')"))
             call("Emulation.setDeviceMetricsOverride", width=390, height=1300, deviceScaleFactor=1, mobile=False); time.sleep(.5); ev("$('fm').scrollIntoView()"); time.sleep(.2)
             print("narrow overflow px:", ev("document.documentElement.scrollWidth-innerWidth")); print("  too wide:", ev("[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.id || e.tagName + ' in ' + e.parentElement.id).join()")); shot("fm_narrow.png"); print("errors:", errors); raise SystemExit
-        for i, name in enumerate(ev("PRESETS.map(p => p.name)") if "presets" in sys.argv else []):
-            mouse(f"document.querySelectorAll('.preset .tune')[{i}]", .01); start = time.time()
-            if i == 0:
-                ev("press(KEY.N9); release(KEY.N9)"); time.sleep(.4); print("while busy: others off", ev("[...document.querySelectorAll('.preset .tune')].every(b => b.disabled)"), "|", ev("$('presetStatus').textContent")); shot("p_busy.png")
+        if "names" in sys.argv:
+            mouse("document.querySelectorAll('#quick button')[1]", .01); start = time.time()
+            ev("press(KEY.N9); release(KEY.N9)"); time.sleep(.4); print("while busy: others off", ev("[...document.querySelectorAll('#quick button')].every(b => b.disabled)"), "|", ev("$('quickStatus').textContent")); shot("p_busy.png")
             while ev("tuner.busy") and time.time() - start < 12: time.sleep(.03)
-            print(f"  {time.time() - start:.1f}s  {ev('$(`presetStatus`).textContent')} | problem {ev('$(`presetStatus`).classList.contains(`problem`)')} | {ev('JSON.stringify(fakeRadio.settings)')}")
-            if i == 0: shot("p_done.png")
+            print(f"  {time.time() - start:.1f}s  {ev('$(`quickStatus`).textContent')}"); shot("p_done.png")
         ev("fakeRadio.view = 'main'; fakeRadio.show()")
         for i, name in enumerate(ev("QUICK_BUTTONS.map(b => b[0])") if "quick" in sys.argv else []):
             mouse(f"document.querySelectorAll('#quick button')[{i}]", .01); start = time.time(); time.sleep(.05)
@@ -184,9 +180,9 @@ try:
             give = lambda what: (ev(f"(async () => {{ const t = new DataTransfer(); t.items.add(new File([{what}], 'x.json')); $('fileChoice').files = t.files; $('fileChoice').dispatchEvent(new Event('change')); }})()"), time.sleep(.3))
             give("'hello'"); print("  file, not a settings file:", have()); give("files[0].blob"); mouse("$('fileCancel')"); print("  file, cancelled:", have())
             give("files[0].blob"); mouse("$('fileAdd')"); print("  file, the same added:", have())
-            ev("storeBands([{ ...loadBands()[0], name: 'Mine' }]); fmList = [{ units: 1000, name: 'Mine' }]; saveFmStations(); lockouts = []; saveLockouts(); localStorage.setItem(REMOVED_STORE, JSON.stringify(PRESETS.slice(0, 1).map(p => p.name))); showPresets()")
+            ev("storeBands([{ ...loadBands()[0], name: 'Mine' }]); fmList = [{ units: 1000, name: 'Mine' }]; saveFmStations(); lockouts = []; saveLockouts()")
             give("files[0].blob"); wide(); time.sleep(.3); shot("q_file.png"); print("  file, page height while it asks", ev("document.documentElement.scrollHeight")); mouse("$('fileAdd')"); print("  file, added:", have())
-            give("files[0].blob"); mouse("$('fileReplace')"); print("  file, replaced:", have(), ev("document.querySelectorAll('.preset').length"))
+            give("files[0].blob"); mouse("$('fileReplace')"); print("  file, replaced:", have())
             call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("  file, after a refresh:", have())
             if ev("!!$('listLoad')"):  # the public version's station lists
                 ev("$('stationLists').open = true"); names = lambda: ev("[$('listCount').textContent, $('listStatus').textContent, STATIONS.map(s => s[1] + ' ' + s[3]).join(), !$('listClear').hidden].join(' | ')"); print("  list, none:", names())
@@ -217,11 +213,6 @@ try:
         signal("156.80000", 0); signal("137.50000", 0); signal(None, 0)
         ev("fakeRadio.view = 'main'; fakeRadio.show()"); time.sleep(.3); ev("fakeRadio.show()"); time.sleep(.2); print("  main screen:", names()[0])
         print("keypad key 9 sent while busy:", ev("fakeRadio.log.includes(KEY.N9)"))
-        if not ev("PRESETS.length"): print("no band buttons in this version:", ev("$('presets').children.length + $('presetStatus').textContent.length"), "restore hidden", ev("$('restorePresets').hidden")); shot("p_none.png"); print("errors:", errors); raise SystemExit
-        mouse("document.querySelectorAll('.preset .remove')[4]"); mouse("document.querySelectorAll('.preset .remove')[0]"); shot("p_removed.png")
-        count = "document.querySelectorAll('.preset').length"; print("two removed:", ev(count), "restore shown", ev("!$('restorePresets').hidden"))
-        call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("after a refresh:", ev(count))
-        mouse("$('restorePresets')"); print("restored:", ev(count), "restore hidden", ev("$('restorePresets').hidden"))
         call("Emulation.setDeviceMetricsOverride", width=390, height=1300, deviceScaleFactor=1, mobile=False); time.sleep(.5)
         print("narrow overflow px:", ev("document.documentElement.scrollWidth-innerWidth")); shot("p_narrow.png"); print("errors:", errors); raise SystemExit
     if "cable" in sys.argv:

@@ -20,9 +20,9 @@
 <script src="../tune.js"></script>
 <script src="fake-fm.js"></script>
 <script src="fake-radio.js"></script>
-<div hidden><div id="presets"></div><p id="presetStatus"></p><button id="presetDetails"></button><button id="restorePresets"></button><button id="lockTimed"></button><button id="lockKeep"></button><button id="clearLockouts"></button><button id="fileSave"></button><button id="fileLoad"></button><input id="fileChoice"><div id="fileAsk"><p id="fileText"></p><button id="fileAdd"></button><button id="fileReplace"></button><button id="fileCancel"></button></div><div id="lockouts"></div><ul id="lockoutList"></ul><div id="quick"></div><p id="quickStatus"></p><section id="bands" aria-label="Favourite bands"><div id="bandHead"><h2>Favourite bands</h2><button id="saveBand" class="radio primary" title="Saves what the spectrum shows now: range, step, FM or AM, bandwidth and squelch">Save band + settings</button></div><form id="bandForm" hidden><input id="bandName" autocomplete="off" maxlength="30" aria-label="Name for this band"><button class="primary">Save</button><button type="button" id="bandCancel">Cancel</button></form><p id="bandStatus" role="status"></p><button id="bandDetails" hidden>Save details</button><p id="bandHelp">Set the spectrum up how you like it, then click Save band + settings.</p><ul id="bandList" hidden></ul></section><button id="quickDetails"></button><section id="fm" aria-label="FM radio"><h2>FM radio</h2><div id="fmNow"><div><strong id="fmMhz">Off</strong><span id="fmName"></span></div><button id="fmPower" class="radio" title="F 0. While it is on, the radio plays only this">Turn on</button></div><div id="fmButtons"><button id="fmPrevious" class="radio" title="The station before this one in the list">◀ Previous</button><button id="fmSeek" class="radio" title="Looks for the next station up the band">Seek</button><button id="fmNext" class="radio" title="The station after this one in the list">Next ▶</button><button id="fmDown" class="radio playing" title="0.1 MHz down">− 0.1</button><button id="fmAdd" class="playing" title="Adds what is playing to the list">Add to list</button><button id="fmUp" class="radio playing" title="0.1 MHz up">+ 0.1</button></div><form id="fmTune"><input id="fmInput" inputmode="decimal" autocomplete="off" placeholder="Such as 95.5" aria-label="FM frequency in MHz"><button class="radio">Tune</button><button type="button" id="fmBand" class="radio" title="Sets the radio's FM band to 87.5–108 MHz">Set 87.5–108M</button></form><p id="fmStatus" role="status"></p><button id="fmDetails" hidden>Save details</button><div id="fmHead"><span id="fmCount"></span><button id="fmRead" class="radio" title="Adds the stations stored in the radio to this list">Read from radio</button><button id="fmScan" class="radio" title="The radio searches the whole band and stores what it finds">Scan &amp; store</button></div><ul id="fmList"></ul></section></div>
+<div hidden><button id="lockTimed"></button><button id="lockKeep"></button><button id="clearLockouts"></button><button id="fileSave"></button><button id="fileLoad"></button><input id="fileChoice"><div id="fileAsk"><p id="fileText"></p><button id="fileAdd"></button><button id="fileReplace"></button><button id="fileCancel"></button></div><div id="lockouts"></div><ul id="lockoutList"></ul><div id="quick"></div><p id="quickStatus"></p><section id="bands" aria-label="Favourite bands"><div id="bandHead"><h2>Favourite bands</h2><button id="saveBand" class="radio primary" title="Saves what the spectrum shows now: range, step, FM or AM, bandwidth and squelch">Save band + settings</button></div><form id="bandForm" hidden><input id="bandName" autocomplete="off" maxlength="30" aria-label="Name for this band"><button class="primary">Save</button><button type="button" id="bandCancel">Cancel</button></form><p id="bandStatus" role="status"></p><button id="bandDetails" hidden>Save details</button><p id="bandHelp">Set the spectrum up how you like it, then click Save band + settings.</p><ul id="bandList" hidden></ul></section><button id="quickDetails"></button><section id="fm" aria-label="FM radio"><h2>FM radio</h2><div id="fmNow"><div><strong id="fmMhz">Off</strong><span id="fmName"></span></div><button id="fmPower" class="radio" title="F 0. While it is on, the radio plays only this">Turn on</button></div><div id="fmButtons"><button id="fmPrevious" class="radio" title="The station before this one in the list">◀ Previous</button><button id="fmSeek" class="radio" title="Looks for the next station up the band">Seek</button><button id="fmNext" class="radio" title="The station after this one in the list">Next ▶</button><button id="fmDown" class="radio playing" title="0.1 MHz down">− 0.1</button><button id="fmAdd" class="playing" title="Adds what is playing to the list">Add to list</button><button id="fmUp" class="radio playing" title="0.1 MHz up">+ 0.1</button></div><form id="fmTune"><input id="fmInput" inputmode="decimal" autocomplete="off" placeholder="Such as 95.5" aria-label="FM frequency in MHz"><button class="radio">Tune</button><button type="button" id="fmBand" class="radio" title="Sets the radio's FM band to 87.5–108 MHz">Set 87.5–108M</button></form><p id="fmStatus" role="status"></p><button id="fmDetails" hidden>Save details</button><div id="fmHead"><span id="fmCount"></span><button id="fmRead" class="radio" title="Adds the stations stored in the radio to this list">Read from radio</button><button id="fmScan" class="radio" title="The radio searches the whole band and stores what it finds">Scan &amp; store</button></div><ul id="fmList"></ul></section></div>
 <script>const $ = id => document.getElementById(id), link = { connected: false }, tuner = new Tuner(link), update = () => {};</script>
-<script src="../presets.js"></script>
+<script src="../buttons.js"></script>
 <script src="../quick.js"></script>
 <script src="../strength.js"></script>
 <script>const strength = new StrengthReader(tuner, () => true, () => true);</script>
@@ -235,7 +235,7 @@ check("reading the captured spectrum", readSpectrum(real("spectrum")), { count: 
 check("squelch on the captured spectrum", spectrumSquelch(real("spectrum")), { auto: true, sense: "STRG" });
 check("reading the captured frequency entry", ["entry", "spectrum", "normal"].map(n => readSpectrumEntry(real(n))), ["----------", null, null]);
 
-// The presets against the table they were made from.
+// Bands of every kind: name, edges, steps, size, mode and perhaps bandwidth.
 const TABLE = [
   ["2 m amateur", 144.2, 145.8, 128, 12.5, "FM", "12.5"], ["70 cm amateur", 433, 434.6, 128, 12.5, "FM"],
   ["4 m amateur", 70, 70.4, 64, 6.25, "FM"], ["Marine ships", 156, 157.6, 128, 12.5, "FM", "25"],
@@ -243,7 +243,8 @@ const TABLE = [
   ["Weather sats", 137, 137.8, 128, 6.25, "FM", "25"], ["Mil air UHF", 241.6, 244.8, 128, 25, "AM"],
   ["CB 27 MHz", 27.6, 28, 64, 6.25, "FM"],
 ];
-check("presets: names and ranges", PRESETS.map(p => [p.name, ...presetRange(p).split("–").map(Number)]), TABLE.map(t => t.slice(0, 3)));
+const TABLE_BANDS = TABLE.map(([name, from, , count, step, mode, listen]) => ({ name, from: from.toFixed(1), count, step: step.toFixed(2), mode, ...listen && { listen } }));
+check("bands: ranges", TABLE_BANDS.map(b => bandRange(b).split("–").map(Number)), TABLE.map(t => t.slice(1, 3)));
 
 const LISTED = [
   [11905000, "Far Tower", "Aberdeen", 433, "AM", ""], [11905000, "Everywhere Control", "", -1, "AM", ""], [11905000, "Near Radar", "Near Town", 1.4, "AM", ""],
@@ -436,15 +437,15 @@ const settingsFile = more => JSON.stringify({ app: "UV-K1 Control", version: 1, 
 const refused = text => { try { readSettings(text); return ""; } catch (error) { return error.message; } };
 check("settings: other files are refused", ["", "[]", "null", "{}", settingsFile({ version: 2 }), settingsFile({ version: "x" })].map(t => refused(t).split(" ").slice(-3).join(" ")),
   [...Array(4).fill("from this page"), ...Array(2).fill("of this page")]);
-check("settings: comes back the same", (({ bands, fm: f, lockouts: l, removed, skipped }) => [bands, f, l, removed, skipped])(readSettings(settingsFile({ favouriteBands: [TOWER_BAND], fmStations: [{ units: 955, name: "A" }], lockouts: [{ units: 11905000, name: "B" }], removedPresets: ["PMR446"] }))),
-  [[TOWER_BAND], [{ units: 955, name: "A" }], [{ units: 11905000, name: "B", until: null, sent: false }], ["PMR446"], 0]);
-check("settings: bad entries are left out", (({ bands, fm: f, lockouts: l, removed, skipped }) => [bands.length, f, l, removed, skipped])(readSettings(settingsFile({
+check("settings: comes back the same", (({ bands, fm: f, lockouts: l, skipped }) => [bands, f, l, skipped])(readSettings(settingsFile({ favouriteBands: [TOWER_BAND], fmStations: [{ units: 955, name: "A" }], lockouts: [{ units: 11905000, name: "B" }] }))),
+  [[TOWER_BAND], [{ units: 955, name: "A" }], [{ units: 11905000, name: "B", until: null, sent: false }], 0]);
+check("settings: bad entries are left out", (({ bands, fm: f, lockouts: l, skipped }) => [bands.length, f, l, skipped])(readSettings(settingsFile({
   favouriteBands: [null, 5, { ...TOWER_BAND, step: "9" }, { ...TOWER_BAND, from: "5.0" }, { ...TOWER_BAND, from: "118" }, { ...TOWER_BAND, mode: "PTT" }, { ...TOWER_BAND, squelch: { auto: false, level: "x" } }, { ...TOWER_BAND, listen: 1 }, TOWER_BAND, { ...TOWER_BAND, name: "TOWER" }],
-  fmStations: [{ units: 20 }, { units: 955 }, { units: 955 }, "x"], lockouts: "all", removedPresets: ["Nothing", "PMR446"] }))), [1, [{ units: 955, name: "" }], null, ["PMR446"], 13]);
+  fmStations: [{ units: 20 }, { units: 955 }, { units: 955 }, "x"], lockouts: "all", removedPresets: ["From an older file"] }))), [1, [{ units: 955, name: "" }], null, 12]);
 check("settings: names are shortened", readSettings(settingsFile({ favouriteBands: [{ ...TOWER_BAND, name: "x".repeat(99) }] })).bands[0].name.length, 30);
 check("settings: adding favourites", (({ all, added }) => [all.map(b => b.name), added])(addBands([TOWER_BAND], [TOWER_BAND, { ...TOWER_BAND, name: "tower", from: "119.0" }, { ...TOWER_BAND, name: "New" }])), [["Tower", "tower (2)", "New"], 2]);
 check("settings: adding the same file again changes nothing", (once => addBands(once, [TOWER_BAND, { ...TOWER_BAND, name: "tower", from: "119.0" }]).added)(addBands([TOWER_BAND], [{ ...TOWER_BAND, name: "tower", from: "119.0" }]).all), 0);
-check("settings: every preset could be a favourite", PRESETS.filter(p => !cleanBand({ listen: "25", squelch: { auto: true }, ...p })).map(p => p.name), []);
+check("settings: every band could be a favourite", TABLE_BANDS.filter(p => !cleanBand({ listen: "25", squelch: { auto: true }, ...p })).map(p => p.name), []);
 
 // ---- FM radio ----
 check("fm: frequencies typed", ["95.5", " 101,1 ", "95.5 MHz", "100", "75.9", "108.1", "", "abc", "1e2"].map(fmUnits), [955, 1011, 955, 1000, null, null, null, null, null]);
@@ -565,7 +566,7 @@ async function tuneCase(name, options, preset, wanted) {
   const result = await new Tuner(radio).showSpectrum(preset);
   leave();
   const got = wanted(radio, result);
-  return () => check(`presets: ${name}`, got, got.map(() => true));
+  return () => check(`tuning: ${name}`, got, got.map(() => true));
 }
 const isSet = (radio, [, from, , count, step, mode, listen]) => {
   const s = radio.settings;
@@ -582,7 +583,7 @@ Promise.all([
   ...fmCases(),
   ...(fmBuiltIn = false, fmCases()),
   clearCase("8.33k", { step: 7 }), clearCase("top step", { step: 14 }), ...[1, 2].flatMap(n => [clearCase(`key ${n} lost`, { step: 7, lose: [n] }), clearCase(`key ${n} late`, { step: 7, late: n })]),
-  ...TABLE.map((row, i) => tuneCase(`${row[0]} from the main screen`, { width: 1 }, PRESETS[i], (r, s) => [s.ok, isSet(r, row), !!row[6] || r.width === 1])),
+  ...TABLE.map((row, i) => tuneCase(`${row[0]} from the main screen`, { width: 1 }, TABLE_BANDS[i], (r, s) => [s.ok, isSet(r, row), !!row[6] || r.width === 1])),
   tuneCase("already open with other settings", { view: "spectrum", countIndex: 3, step: 1, mode: 2, width: 2 }, air, (r, s) => [s.ok, isSet(r, AIR_ROW), !r.log.includes(KEY.F)]),
   tuneCase("nothing to change: no keys pressed", { view: "spectrum", countIndex: 0, step: 6, mode: 1, start: 13457500 }, air, (r, s) => [s.ok, r.log.length === 0]),
   ...[{}, { lose: [1] }, { lose: [2] }, { late: 1 }, { late: 2 }].map(fault => tuneCase(`±800 from switching on becomes half the width ${JSON.stringify(fault)}`,

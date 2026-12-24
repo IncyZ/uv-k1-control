@@ -20,7 +20,7 @@ Keep to that rule in anything you add.
 | `screen.js` | Which screen is open, and what its labels say |
 | `tune.js` | `Tuner`: opens the spectrum and sets it up |
 | `app.js` | The page: canvas, keypad, shortcuts |
-| `presets.js` | Band buttons. Edit the table at the top to change them |
+| `buttons.js` | What the groups of buttons share |
 | `quick.js` | `QuickKeys`: quick buttons, squelch, reading and restoring a band |
 | `bands.js`, `move.js` | Favourites; arrows and controls around the graph |
 | `fm.js`, `fm-stations.js` | The FM panel, and the list it starts with |
@@ -30,8 +30,8 @@ Keep to that rule in anything you add.
 | `settings.js` | Save to file, Load from file |
 | `start.js` | Runs last |
 
-`localStorage` keys: `uvk1-saved-bands`, `uvk1-fm-stations`, `uvk1-lockouts`, `uvk1-removed-presets`, `uvk1-stations`, `uvk1-home`,
-`uvk1-connection`, `uvk1-battery`, `uvk1-cable`, `uvk1-in-use`. The first four go in the settings file. The station list and location don't, so that a file can be shared safely.
+`localStorage` keys: `uvk1-saved-bands`, `uvk1-fm-stations`, `uvk1-lockouts`, `uvk1-stations`, `uvk1-home`,
+`uvk1-connection`, `uvk1-battery`, `uvk1-cable`, `uvk1-in-use`. The first three go in the settings file. The station list and location don't, so that a file can be shared safely.
 
 `index.html` has `connect-src 'none'`, so the page can't send anything out. Please keep that.
 

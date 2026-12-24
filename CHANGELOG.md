@@ -4,7 +4,7 @@
 
 - Live screen with smooth text and spectrum, over USB-C or a 2-pin cable
 - Keypad, keyboard shortcuts and 16 quick buttons
-- 9 band presets for the UK, and your own favourite bands
+- Your own favourite bands, saved with all their settings
 - Controls beside the spectrum for steps, bandwidth, mode, squelch and jump, and arrows to move along the band
 - Signal meter on the spectrum screen, with the S number, in the same style as the main screen's
 - FM radio panel with a station list

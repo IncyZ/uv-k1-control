@@ -83,7 +83,7 @@ function update() {
   if (wasConnected !== link.connected) {
     wasConnected = link.connected;
     for (const button of buttons.values()) button.disabled = !link.connected;
-    updatePresets();
+    updateButtons();
   }
 }
 
