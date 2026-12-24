@@ -269,6 +269,7 @@ check("signal: as on the main screen", [-150, -141, -124, -112, -99, -94, -93, -
   globalThis.signalErrors = [true, false].map(seen => { const list = off(seen); return [list[list.length >> 1], list[Math.floor(list.length * 0.9)]].map(n => +n.toFixed(1)); });
   check("signal: automatic, the estimate is close with the line seen", signalErrors[0][0] <= 3 && signalErrors[0][1] <= 8 || signalErrors, true);
   check("signal: automatic, the estimate is rough without it", signalErrors[1][0] <= 5 && signalErrors[1][1] <= 15 || signalErrors, true);
+  const meterEnds = [];
   const meter = (options, lit, at = 5000) => {
     const radio = new FakeRadio({ view: "spectrum", ...options });
     if (lit) { radio.signal = { mhz: "144.95000", dbm: -84, ...lit }; radio.show(); }
@@ -276,12 +277,14 @@ check("signal: as on the main screen", [-150, -141, -124, -112, -99, -94, -93, -
     receivingSince = lit ? 0 : null;
     addSignalMeter(found, !!lit, at);
     const bars = found.shapes.filter(s => s.type === "bar");
-    return [found.runs.find(r => r.x === SIGNAL.text)?.text ?? "", bars.length, bars.filter(b => b.colour !== EMPTY_BAR).length];
+    if (bars.length) meterEnds.push(bars.at(-1).x + bars.at(-1).width);
+    return [found.runs.find(r => r.x === SIGNAL.left && r.y < 8)?.text ?? "", bars.length, bars.filter(b => b.colour !== EMPTY_BAR).length];
   };
-  check("signal: manual", [meter({ auto: false }, {}), meter({ auto: false }, { dbm: -112 }), meter({ auto: false })], [["S9", 13, 9], ["S5", 13, 5], ["", 13, 0]]);
-  check("signal: manual, not before the radio has measured it", meter({ auto: false }, {}, 100), ["", 13, 0]);
+  check("signal: manual", [meter({ auto: false }, {}), meter({ auto: false }, { dbm: -112 }), meter({ auto: false })], [["S9", 13, 9], ["S5", 13, 5], ["S–", 13, 0]]);
+  check("signal: manual, not before the radio has measured it", meter({ auto: false }, {}, 100), ["S–", 13, 0]);
   check("signal: automatic has no number", (([text, all, lit]) => [text, all, lit > 0])(meter({}, {})), ["", 13, true]);
   check("signal: not on other screens", ["main", "entry", "closeup"].map(view => meter({ view }, {})[1]), [0, 0, 0]);
+  check("signal: central, whatever it shows", meterEnds.every(end => Math.abs(end + SIGNAL.left - WIDTH) < 0.01), true);
   receivingSince = null;
 }
 

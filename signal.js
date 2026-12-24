@@ -4,7 +4,8 @@
 // signal is above the noise, and no S number is shown.
 "use strict";
 
-const SIGNAL = { text: 38.5, x: 51, bars: 13, pitch: 3.5, width: 2.7, bottom: 6.9 };  // radio pixels
+// In radio pixels. It is as wide as the big frequency below it, which is central; the S number, if there is one, is inside that width.
+const SIGNAL = { left: 43, right: 85, text: 11, bars: 13, gap: 0.8, y: 1.9, height: 4.2 };
 const S9_DBM = -93, S_UNIT_DB = 6, TOP_OVER_DB = 40;  // as in DisplayRSSIBar in the firmware
 const NOISE_DB_PER_BAR = 3, UNSEEN_SCALE_DB = 30;
 const EMPTY_BAR = "rgba(232, 240, 255, .16)";
@@ -55,18 +56,20 @@ function addSignalMeter({ runs, shapes }, receiving, now = performance.now()) {
   if (!graph || runs.some(run => run.y < 8 && run.x > 35)) return;
   const status = runs.find(run => run.y < 8 && run.x <= 3)?.text.trim() ?? "";
   const dbm = status.match(/^M (-?\d+)\//)?.[1], sense = status.match(/^A:(WEAK|NORM|STRG)/)?.[1];
-  let bars = 0;
-  if (receiving && dbm !== undefined && now - receivingSince >= FRESH_MS) {
-    const strength = strengthOf(Number(dbm));
+  let bars = 0, left = SIGNAL.left;
+  if (status.startsWith("M ")) {
+    // The S number keeps its place when there is nothing to show, so that the bars don't change width with every signal.
+    const strength = receiving && dbm !== undefined && now - receivingSince >= FRESH_MS ? strengthOf(Number(dbm)) : { text: "S–", bars: 0 };
     bars = strength.bars;
-    runs.push({ text: strength.text, x: SIGNAL.text, y: 1, width: 11, cap: 6, weight: 600, align: "left", shrink: true });
+    runs.push({ text: strength.text, x: left, y: 1.5, width: SIGNAL.text - 1, cap: 5, weight: 600, align: "left", shrink: true });
+    left += SIGNAL.text;
   } else if (receiving && sense && graph.marker !== null) {
     const line = lastSquelch.seen ? graph.squelch : null;
     bars = Math.min(SIGNAL.bars, Math.max(1, Math.round(aboveNoise(graph.tops, graph.marker, line, SENSE_DB[sense]) / NOISE_DB_PER_BAR)));
   }
+  const pitch = (SIGNAL.right - left + SIGNAL.gap) / SIGNAL.bars;
   for (let i = 0; i < SIGNAL.bars; i++) {
-    const height = Math.min(6, 1.3 + i * 0.8);
-    shapes.push({ type: "bar", x: SIGNAL.x + i * SIGNAL.pitch, y: SIGNAL.bottom - height, width: SIGNAL.width, height, hollow: false,
+    shapes.push({ type: "bar", x: left + i * pitch, y: SIGNAL.y, width: pitch - SIGNAL.gap, height: SIGNAL.height, hollow: false,
       colour: i < bars ? METER_COLOURS[Math.min(i, METER_COLOURS.length - 1)] : EMPTY_BAR });
   }
 }
