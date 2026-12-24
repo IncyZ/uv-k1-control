@@ -220,7 +220,7 @@ const TABLE = [
   ["2 m amateur", 144.2, 145.8, 128, 12.5, "FM", "12.5"], ["70 cm amateur", 433, 434.6, 128, 12.5, "FM"],
   ["4 m amateur", 70, 70.4, 64, 6.25, "FM"], ["Marine ships", 156, 157.6, 128, 12.5, "FM", "25"],
   ["Marine coast", 160.6, 162.2, 64, 25, "FM"], ["PMR446", 446, 446.2, 32, 6.25, "FM"],
-  ["Weather sats", 137, 137.8, 128, 6.25, "FM", "25"], ["Mil air UHF", 240, 243.2, 128, 25, "AM"],
+  ["Weather sats", 137, 137.8, 128, 6.25, "FM", "25"], ["Mil air UHF", 241.6, 244.8, 128, 25, "AM"],
   ["CB 27 MHz", 27.6, 28, 64, 6.25, "FM"],
 ];
 check("presets: names and ranges", PRESETS.map(p => [p.name, ...presetRange(p).split("–").map(Number)]), TABLE.map(t => t.slice(0, 3)));

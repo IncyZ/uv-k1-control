@@ -11,7 +11,7 @@ const PRESETS = [
   { name: "Marine coast", from: "160.6", count: 64, step: "25.00", mode: "FM", about: "Coastguard, coast stations" },
   { name: "PMR446", from: "446.0", count: 32, step: "6.25", mode: "FM", about: "Licence-free walkie-talkies" },
   { name: "Weather sats", from: "137.0", count: 128, step: "6.25", mode: "FM", listen: "25", about: "Weather satellites" },
-  { name: "Mil air UHF", from: "240.0", count: 128, step: "25.00", mode: "AM", about: "Military air. 243.000 is the guard frequency" },
+  { name: "Mil air UHF", from: "241.6", count: 128, step: "25.00", mode: "AM", about: "Military air. 243.000 is the guard frequency" },
   { name: "CB 27 MHz", from: "27.60", count: 64, step: "6.25", mode: "FM" },
 ];
 const REMOVED_STORE = "uvk1-removed-presets";  // names, in this browser
