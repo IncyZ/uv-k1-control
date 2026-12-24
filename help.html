@@ -115,7 +115,8 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><td>Arrows under the graph</td><td>Move along the band by 0.1, 0.5 or 1 MHz. Clicks add up while it is moving</td></tr>
 </table>
 <h3>The signal meter</h3>
-<p>The bars at the top light up while the radio listens to a signal. With manual squelch (M) they show the same S number as the main screen. With automatic (A) the radio doesn't send the strength, so they are an estimate of how far the signal is above the noise, and there is no S number.</p>
+<p>The S number and the bars at the top show how strong the signal is, about a second after the radio starts to listen to it. S– means nothing is being received.</p>
+<p>The radio only sends the strength while its squelch is manual. So with automatic squelch (A) the page switches the radio to manual when a signal comes on, and back about two seconds after it ends. The radio's own screen shows M meanwhile, and the squelch line doesn't move. If the connection is lost in between, the page puts it back after the next Connect.</p>
 <h3>Too much noise, or nothing heard?</h3>
 <p>If the radio keeps stopping on noise, move the line up. If it never stops, move it down until it is just above the noise. When the line is very close to the noise the radio doesn't draw it, so the page works out where it is. It is then approximate.</p>
 
@@ -187,6 +188,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><td>"The radio's keys are locked"</td><td>Click <strong>Lock keys</strong>, or hold F on the radio</td></tr>
 <tr><td>Only 2 to 4 fps</td><td>That is normal when nothing on the screen moves</td></tr>
 <tr><td>A frequency you typed isn't the one you hear</td><td>The radio may be in cross band (XB at the top). Click <strong>Single VFO</strong></td></tr>
+<tr><td>The page is too big for the screen</td><td>Zoom out with Ctrl and −. In a low window, click <strong>Keys and shortcuts</strong> to see the keypad help</td></tr>
 <tr><td>Favourites have gone</td><td>They belong to one browser, and to one address: the online page and a downloaded copy keep separate lists. Use Save to file and Load from file to move them</td></tr>
 </table>
 

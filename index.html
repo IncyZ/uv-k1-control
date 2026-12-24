@@ -99,12 +99,15 @@
           <ul id="lockoutList"></ul>
         </div>
         <p id="lockoutStatus" role="status"></p>
+        <details id="help" open>
+          <summary>Keys and shortcuts</summary>
         <p>Click = short press · hold ½ s = long press.</p>
         <p>Keyboard: <kbd>0</kbd>–<kbd>9</kbd> <kbd>*</kbd> <kbd>#</kbd>/<kbd>F</kbd> <kbd>↑</kbd><kbd>↓</kbd>
           <kbd>Enter</kbd> Menu <kbd>Esc</kbd> Exit <kbd>[</kbd><kbd>]</kbd> Side 1/2.</p>
         <p>Frequencies: there is no decimal-point key. Type the digits and the radio places the point after
           the MHz <span class="together">(<kbd>1</kbd><kbd>3</kbd><kbd>5</kbd><kbd>2</kbd><kbd>5</kbd><kbd>0</kbd> = 135.250)</span>; on the
           spectrum screen <kbd>5</kbd> starts entry and <kbd>*</kbd> is the point.</p>
+        </details>
         <p>For listening: PTT is blocked over this link. VOX, or a side key set to send a tone, could still transmit.</p>
         <div id="presets" role="group" aria-label="Band presets"></div>
         <p id="presetStatus" role="status"></p>
@@ -157,6 +160,7 @@
   <script src="paint.js"></script>
   <script src="screen.js"></script>
   <script src="tune.js"></script>
+  <script src="strength.js"></script>
   <script src="app.js"></script>
   <script src="presets.js"></script>
   <script src="quick.js"></script>

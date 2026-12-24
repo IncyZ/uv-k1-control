@@ -114,8 +114,10 @@ try:
             step("scan, second click", "$('fmScan')"); end = time.time() + 30
             while time.time() < end and not ev("$('fmStatus').textContent.includes('stations in the radio')"): time.sleep(.1)
             step("scan finished", None); step("scan asked, not confirmed", "$('fmScan')", 5.5); print("  button:", ev("$('fmScan').textContent"))
-            step("remove 89.9", "document.querySelector('[data-units=\"899\"] .remove')"); step("preset while FM is on", "document.querySelectorAll('.preset .tune')[0]"); print("  preset:", ev("$('presetStatus').textContent"))
-            step("on again", "$('fmPower')"); step("off", "$('fmPower')")
+            step("remove 89.9", "document.querySelector('[data-units=\"899\"] .remove')"); 
+            if ev("PRESETS.length"): step("preset while FM is on", "document.querySelectorAll('.preset .tune')[0]"); print("  preset:", ev("$('presetStatus').textContent"))
+            if ev("PRESETS.length"): step("on again", "$('fmPower')")
+            step("off", "$('fmPower')")
             call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("after a refresh:", ev("[$('fmCount').textContent, fmStation(1052)?.name, fmStation(1056)?.name, !fmStation(899)].join(' | ')"))
             call("Emulation.setDeviceMetricsOverride", width=390, height=1300, deviceScaleFactor=1, mobile=False); time.sleep(.5); ev("$('fm').scrollIntoView()"); time.sleep(.2)
             print("narrow overflow px:", ev("document.documentElement.scrollWidth-innerWidth")); print("  too wide:", ev("[...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.id || e.tagName + ' in ' + e.parentElement.id).join()")); shot("fm_narrow.png"); print("errors:", errors); raise SystemExit
@@ -180,7 +182,7 @@ try:
             give = lambda what: (ev(f"(async () => {{ const t = new DataTransfer(); t.items.add(new File([{what}], 'x.json')); $('fileChoice').files = t.files; $('fileChoice').dispatchEvent(new Event('change')); }})()"), time.sleep(.3))
             give("'hello'"); print("  file, not a settings file:", have()); give("files[0].blob"); mouse("$('fileCancel')"); print("  file, cancelled:", have())
             give("files[0].blob"); mouse("$('fileAdd')"); print("  file, the same added:", have())
-            ev("storeBands([{ ...loadBands()[0], name: 'Mine' }]); fmList = [{ units: 1000, name: 'Mine' }]; saveFmStations(); lockouts = []; saveLockouts(); localStorage.setItem(REMOVED_STORE, JSON.stringify([PRESETS[0].name])); showPresets()")
+            ev("storeBands([{ ...loadBands()[0], name: 'Mine' }]); fmList = [{ units: 1000, name: 'Mine' }]; saveFmStations(); lockouts = []; saveLockouts(); localStorage.setItem(REMOVED_STORE, JSON.stringify(PRESETS.slice(0, 1).map(p => p.name))); showPresets()")
             give("files[0].blob"); wide(); time.sleep(.3); shot("q_file.png"); print("  file, page height while it asks", ev("document.documentElement.scrollHeight")); mouse("$('fileAdd')"); print("  file, added:", have())
             give("files[0].blob"); mouse("$('fileReplace')"); print("  file, replaced:", have(), ev("document.querySelectorAll('.preset').length"))
             call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("  file, after a refresh:", have())
@@ -206,13 +208,14 @@ try:
         ev("fakeRadio.skipped.clear()"); signal("119.05000", 1, 1); report("skipped again by itself after a retune", .3)
         ev("lockouts[0].until = Date.now(); 0"); report("time up", 4); print("  names:", names())
         mouse("$('clearLockouts')"); report("clear all", 4)
-        signal(None, 1); signal("119.05000", 1); shot("n_air.png"); signal("145.70000", 0); shot("n_ham.png"); signal("144.95000", 0); call("Emulation.setDeviceMetricsOverride", width=3440, height=1270, deviceScaleFactor=1, mobile=False); time.sleep(.4); ev("fakeRadio.show()"); time.sleep(.2); shot("n_use.png"); ev("fakeRadio.auto = false; fakeRadio.signal.dbm = -112; fakeRadio.show()"); time.sleep(.7); ev("fakeRadio.show()"); time.sleep(.2); shot("n_meter.png"); ev("fakeRadio.signal = null; fakeRadio.show()"); time.sleep(.3); shot("n_idle.png"); ev("fakeRadio.auto = true; fakeRadio.show()"); call("Emulation.setDeviceMetricsOverride", width=1300, height=1080, deviceScaleFactor=1, mobile=False); signal("145.70000", 0)
+        signal(None, 1); signal("119.05000", 1); shot("n_air.png"); signal("145.70000", 0); shot("n_ham.png"); signal("144.95000", 0); call("Emulation.setDeviceMetricsOverride", width=3440, height=1270, deviceScaleFactor=1, mobile=False); time.sleep(.4); ev("fakeRadio.show()"); time.sleep(.2); shot("n_use.png"); ev("fakeRadio.signal.dbm = -106; fakeRadio.show()"); time.sleep(1.5); ev("fakeRadio.show()"); time.sleep(.2); shot("n_auto.png"); print("  strength in automatic: radio in manual, page shows", ev("[!fakeRadio.auto, strength.was, findShapes(findText(link.frame.screen)).runs[0].text]")); ev("fakeRadio.auto = false; fakeRadio.signal.dbm = -112; fakeRadio.show()"); time.sleep(.7); ev("fakeRadio.show()"); time.sleep(.2); shot("n_meter.png"); ev("fakeRadio.signal = null; fakeRadio.show()"); time.sleep(.3); shot("n_idle.png"); ev("fakeRadio.auto = true; fakeRadio.show()"); call("Emulation.setDeviceMetricsOverride", width=1300, height=1080, deviceScaleFactor=1, mobile=False); signal("145.70000", 0)
         for w, h in ((3440, 1270), (1920, 950), (1300, 1080)):
             call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False); time.sleep(.3); ev("scrollTo(0, 0); fakeRadio.show()"); time.sleep(.2)
             print(f"  layout {w}x{h}: screen, names bottom, page", ev("[...['screen', 'names'].map(i => { const r = $(i).getBoundingClientRect(); return [r.width, r.height, r.bottom].map(Math.round) }), document.documentElement.scrollHeight]")); shot(f"wide_{w}.png")
         signal("156.80000", 0); signal("137.50000", 0); signal(None, 0)
         ev("fakeRadio.view = 'main'; fakeRadio.show()"); time.sleep(.3); ev("fakeRadio.show()"); time.sleep(.2); print("  main screen:", names()[0])
         print("keypad key 9 sent while busy:", ev("fakeRadio.log.includes(KEY.N9)"))
+        if not ev("PRESETS.length"): print("no band buttons in this version:", ev("$('presets').children.length + $('presetStatus').textContent.length"), "restore hidden", ev("$('restorePresets').hidden")); shot("p_none.png"); print("errors:", errors); raise SystemExit
         mouse("document.querySelectorAll('.preset .remove')[4]"); mouse("document.querySelectorAll('.preset .remove')[0]"); shot("p_removed.png")
         count = "document.querySelectorAll('.preset').length"; print("two removed:", ev(count), "restore shown", ev("!$('restorePresets').hidden"))
         call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("after a refresh:", ev(count))

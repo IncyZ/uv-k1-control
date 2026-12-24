@@ -5,7 +5,7 @@ Click a button for a band, a squelch level or an FM station, and the page presse
 
 **It is for listening. There is no transmit button.**
 
-![The page with the spectrum open, favourite bands beside it, and the keypad, quick buttons and FM radio on the right](docs/screenshot.png)
+![The page with the spectrum open, favourite bands below it, and the keypad, quick buttons and FM radio on the right](docs/screenshot.png)
 
 *The picture uses a simulated radio.*
 

@@ -21,7 +21,8 @@ const SQUELCH_COLOUR = "#e8c02e", MARKER_COLOUR = "#e8c02e";
 // What the status text says about the squelch line: { auto, above }, with above in dB over the noise, or null if there is no
 // line. In manual the text is "M now/line", and now is mostly the weakest noise, because that is when the radio rewrites it.
 function squelchStatus(runs) {
-  const text = runs.find(run => run.y < 8 && run.x <= 3)?.text.trim() ?? "";
+  const shown = runs.find(run => run.y < 8 && run.x <= 3)?.text.trim() ?? "";
+  const text = strength.shownInstead(shown) ?? shown;
   const sense = text.match(/^A:(WEAK|NORM|STRG)/)?.[1];
   if (sense) return { auto: true, above: SENSE_DB[sense] };
   const [, level, line] = text.match(/^M (-?\d+|--)\/(-?\d+)$/) ?? [];

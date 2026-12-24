@@ -16,6 +16,7 @@ Keep to that rule in anything you add.
 | `fonts.js`, `text.js` | The firmware's characters; finding text on the screen |
 | `spectrum.js`, `menu.js`, `paint.js` | Reading and drawing the spectrum, the menus and the whole screen |
 | `signal.js` | The signal meter on the spectrum screen |
+| `strength.js` | With automatic squelch, switches the radio to manual during a signal, because only then does it send the strength |
 | `screen.js` | Which screen is open, and what its labels say |
 | `tune.js` | `Tuner`: opens the spectrum and sets it up |
 | `app.js` | The page: canvas, keypad, shortcuts |

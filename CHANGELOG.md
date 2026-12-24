@@ -6,8 +6,9 @@
 - Keypad, keyboard shortcuts and 16 quick buttons
 - 9 band presets for the UK, and your own favourite bands
 - Controls beside the spectrum for steps, bandwidth, mode, squelch and jump, and arrows to move along the band
-- Signal meter on the spectrum screen
+- Signal meter on the spectrum screen, with the S number, in the same style as the main screen's
 - FM radio panel with a station list
+- A layout that fits itself to the window, from laptops to wide screens
 - Lockouts for dead carriers
 - What each frequency is for in the UK
 - Station names from your own CSV or Excel files, nearest first

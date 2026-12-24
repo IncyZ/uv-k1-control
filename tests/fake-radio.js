@@ -115,7 +115,7 @@ class FakeRadio {
     } else if (this.view === "spectrum") {
       if (key === KEY.SIDE1 && this.listening) this.skipped.add(this.signal.mhz);
       if ([KEY.N4, KEY.N1, KEY.N7, KEY.N0].includes(key)) this.skipped.clear();
-      if (key === KEY.MENU) { this.auto = !this.auto; if (this.auto) setTimeout(() => { this.noLine = false; }, 800); }
+      if (key === KEY.MENU) { this.auto = !this.auto; if (this.auto && this.listening) this.cuts = (this.cuts ?? 0) + 1;  /* the radio then stops listening */ if (this.auto) setTimeout(() => { this.noLine = false; }, 800); }
       if (!this.auto && [KEY.STAR, KEY.F].includes(key)) this.level = Math.max(this.floor, this.level + (key === KEY.STAR ? 1 : -1));
       if (this.auto && key === KEY.N3) this.sense = Math.min(2, this.sense + 1);
       if (this.auto && key === KEY.N9) this.sense = Math.max(0, this.sense - 1);

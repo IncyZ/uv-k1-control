@@ -102,6 +102,7 @@ const CONTROLS = [
   ["jump", "▲▼ key jump", "inside", 59.5, ["−", -1, "The radio's ▲ and ▼ keys move it less"], ["+", 1, "The radio's ▲ and ▼ keys move it more"]],
 ];
 const SIDE_GAP = 8, SIDE_ROOMY = 116, SIDE_TIGHT = 71;  // px free beside the screen
+const LOWEST_DOT = 5;  // px; on a smaller screen the buttons beside it would be too low to click
 
 for (const [what, name, , , ...parts] of CONTROLS) {
   const control = document.createElement("div"), label = document.createElement("small");
@@ -125,8 +126,10 @@ for (const [what, name, , , ...parts] of CONTROLS) {
 // Puts each control beside its setting, or all of them below the screen if there is no room. Sizes are in px;
 // unitY is the height of one of the radio's dots.
 function placeControls(boxWidth, screenWidth, unitX, unitY) {
-  const side = (boxWidth - screenWidth) / 2, beside = side >= SIDE_TIGHT;
-  $("controls").className = beside ? (side >= SIDE_ROOMY ? "beside" : "beside tight") : "";
+  const side = (boxWidth - screenWidth) / 2, beside = side >= SIDE_TIGHT && unitY >= LOWEST_DOT;
+  const rows = 6 * unitY, roomy = side >= SIDE_ROOMY && rows >= 42;  // rows: from one setting to the next
+  $("controls").style.setProperty("--low", `${Math.min(34, rows - 3)}px`);
+  $("controls").className = beside ? (roomy ? "beside" : "beside tight") : "";
   [...$("controls").children].forEach((control, i) => {
     const [, , edge, row] = CONTROLS[i];
     control.style.top = beside ? `${FRAME + row * unitY}px` : "";
@@ -134,7 +137,7 @@ function placeControls(boxWidth, screenWidth, unitX, unitY) {
       control.querySelectorAll("button").forEach((button, n) => { button.style.left = beside ? `${side + FRAME + jumpSpot[n] * unitX}px` : ""; });
       return;
     }
-    control.style[edge === "left" ? "right" : "left"] = beside ? `${side + screenWidth + (side >= SIDE_ROOMY ? SIDE_GAP : 4)}px` : "";
+    control.style[edge === "left" ? "right" : "left"] = beside ? `${side + screenWidth + (roomy ? SIDE_GAP : 4)}px` : "";
   });
 }
 updatePresets();

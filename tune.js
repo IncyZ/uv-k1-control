@@ -17,6 +17,7 @@ class Tuner {
     this.link = link;
     this.busy = false;
     this.onStep = () => {};  // called with a few words on what is being set
+    this.before = async () => {};  // done first in every job; see strength.js
     this.log = [];           // the last preset's steps and keys
     this.startedAt = 0;
     this.unlessLost = error => { if (!this.link.connected) throw error; };
@@ -31,6 +32,7 @@ class Tuner {
     this.log = [];
     this.startedAt = performance.now();
     try {
+      await this.before();
       return { ok: true, text: await this.reach(wanted) };
     } catch (error) {
       this.note(error.message);
@@ -79,6 +81,7 @@ class Tuner {
     this.log = [];
     this.startedAt = performance.now();
     try {
+      await this.before();
       return { ok: true, text: await job() };
     } catch (error) {
       this.note(error.message);
@@ -125,6 +128,7 @@ class Tuner {
     this.log = [];
     this.startedAt = performance.now();
     try {
+      await this.before();
       const step = await this.until(screen => readSpectrum(screen).step, "The step can't be read");
       const other = SPECTRUM_STEPS[(SPECTRUM_STEPS.indexOf(step) + 1) % SPECTRUM_STEPS.length];
       const setStep = wanted => this.adjust(`${wanted} kHz steps`, s => s.step, wanted, now => this.stepKey(now, wanted));

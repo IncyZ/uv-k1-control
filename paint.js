@@ -10,7 +10,7 @@ const PADLOCK = [0x3C, 0x26, 0x25, 0x25, 0x25, 0x26, 0x3C], PADLOCK_X = 24;
 const LAST_HEARD = { x: 8, rows: [9, 41] };  // ">>" beside the frequency last heard
 // Signal bars from weak to strong; bars past the end use the last colour.
 const METER_COLOURS = ["#e07b28", "#e89a2a", "#e8c02e", "#b9cc30", "#7fc636", "#4fbf3a"];
-const METER = { pages: [4, 6], x: 62, bars: 13, pitch: 5, width: 4 };
+const METER = { pages: [4, 6], x: 62, bars: 13, pitch: 5, width: 4 };  // where the radio puts them
 
 // Takes the shapes out of what findText() left. Returns { runs, pixels, shapes };
 // positions are in radio pixels.
@@ -79,10 +79,11 @@ function findShapes({ runs, pixels, cursor, screen }) {
       if (!a || before || after || d !== a || c !== b || (hollow && b !== outline)) break;
       const top = Math.log2(a & -a), bottom = 31 - Math.clz32(a);
       if (a !== (2 << bottom) - (1 << top)) break;
-      cells.push({ type: "bar", x, y: page * 8 + top, width: METER.width, height: bottom - top + 1, hollow, colour: METER_COLOURS[Math.min(i, METER_COLOURS.length - 1)] });
+      cells.push({ x, y: page * 8 + top, height: bottom - top + 1 });
     }
-    for (const cell of cells) clear(cell.x, cell.y, cell.width, cell.height);
-    shapes.push(...cells);
+    for (const cell of cells) clear(cell.x, cell.y, METER.width, cell.height);
+    // The radio's bars can rise in steps; here they are the same level ones as on the spectrum.
+    if (cells.length) shapes.push(...meterBars(METER.x, METER.x + SIGNAL.right - SIGNAL.left, page * 8 + SIGNAL.mainY, cells.length));
   }
 
   for (let page = 1; page < 8; page++) {
@@ -159,12 +160,9 @@ function drawShapes(ctx, shapes, unitX, unitY) {
       rounded(x, y, width, height, 1.8);
       ctx.fill();
     } else if (shape.type === "bar") {
-      ctx.fillStyle = ctx.strokeStyle = shape.colour;
-      ctx.lineWidth = 0.7 * unitX;
-      const inset = hollow ? 0.35 : 0;
-      rounded(x + inset, y + inset, width - 2 * inset, height - 2 * inset, 0.9);
-      if (hollow) ctx.stroke();
-      else ctx.fill();
+      ctx.fillStyle = shape.colour;
+      rounded(x, y, width, height, 0.9);
+      ctx.fill();
     } else if (shape.type === "arrow") {
       ctx.lineWidth = 0.8 * unitX;
       ctx.beginPath();

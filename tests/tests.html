@@ -24,6 +24,8 @@
 <script>const $ = id => document.getElementById(id), link = { connected: false }, tuner = new Tuner(link), update = () => {};</script>
 <script src="../presets.js"></script>
 <script src="../quick.js"></script>
+<script src="../strength.js"></script>
+<script>const strength = new StrengthReader(tuner, () => true, () => true);</script>
 <script src="../bands.js"></script>
 <script src="../fm-stations.js"></script>
 <script src="../fm.js"></script>
@@ -101,7 +103,7 @@ check("normal screen: arrows and labels", ["arrow", "label"].map(t => shapesOn(r
 for (const classic of [false, true]) {
   const meter = findShapes(findText(meterScreen(classic)));
   const bars = meter.shapes.filter(s => s.type === "bar");
-  check(`signal bars${classic ? ", classic" : ""}`, [bars.length, bars.filter(b => b.hollow).length], [10, 1]);
+  check(`signal bars${classic ? ", classic" : ""}`, [bars.length, bars.filter(b => b.colour !== EMPTY_BAR).length, new Set(bars.map(b => `${b.y} ${b.height}`)).size], [13, 10, 1]);
   check(`bar colours${classic ? ", classic" : ""}`, [bars[0].colour, bars[5].colour, bars[9].colour], [METER_COLOURS[0], METER_COLOURS[5], METER_COLOURS[5]]);
   check(`padlocks and >>${classic ? ", classic" : ""}`, ["padlock", "chevrons"].map(t => meter.shapes.filter(s => s.type === t).length), [2, 1]);
   check(`signal text${classic ? ", classic" : ""}`, ["-80 dBm", "+13"].every(t => meter.runs.some(r => r.text.trim() === t)), true);
@@ -255,20 +257,6 @@ check("names: many places", sites(...["A", "B", "C", "D", "E"].map(p => ["Club",
 check("signal: as on the main screen", [-150, -141, -124, -112, -99, -94, -93, -84, -83, -60, -20].map(d => { const { text, bars } = strengthOf(d); return `${text} ${bars}`; }),
   ["S0 0", "S1 1", "S3 3", "S5 5", "S8 8", "S8 8", "S9 9", "S9 9", "+10 10", "+33 12", "+40 13"]);
 {
-  // Signals of a known strength over noise, drawn as the radio does in automatic: its scale ends 5 dB above the strongest, and three columns are averaged.
-  let seed = 7;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const drawn = (db, wide) => {
-    const range = Math.max(10, db + 5), level = Array.from({ length: 128 }, () => random() * 3);
-    for (let i = 0; i < wide; i++) level[60 + i] = db;
-    const raw = level.map(d => 48 - rowsUp(d / range)), tops = raw.map((y, x) => x && x < 127 ? Math.floor((raw[x - 1] + y + raw[x + 1] + 1) / 3) : y);
-    return [tops, 48 - rowsUp(8 / range)];
-  };
-  const cases = [8, 12, 16, 20, 25, 30, 40].flatMap(db => [1, 2, 3].flatMap(wide => Array.from({ length: 20 }, () => ({ db, wide, shown: drawn(db, wide) }))));
-  const off = seen => cases.map(({ db, wide, shown: [tops, line] }) => Math.abs(aboveNoise(tops, 60 + (wide >> 1), seen ? line : null, 8) - db)).sort((a, b) => a - b);
-  globalThis.signalErrors = [true, false].map(seen => { const list = off(seen); return [list[list.length >> 1], list[Math.floor(list.length * 0.9)]].map(n => +n.toFixed(1)); });
-  check("signal: automatic, the estimate is close with the line seen", signalErrors[0][0] <= 3 && signalErrors[0][1] <= 8 || signalErrors, true);
-  check("signal: automatic, the estimate is rough without it", signalErrors[1][0] <= 5 && signalErrors[1][1] <= 15 || signalErrors, true);
   const meterEnds = [];
   const meter = (options, lit, at = 5000) => {
     const radio = new FakeRadio({ view: "spectrum", ...options });
@@ -282,7 +270,13 @@ check("signal: as on the main screen", [-150, -141, -124, -112, -99, -94, -93, -
   };
   check("signal: manual", [meter({ auto: false }, {}), meter({ auto: false }, { dbm: -112 }), meter({ auto: false })], [["S9", 13, 9], ["S5", 13, 5], ["S–", 13, 0]]);
   check("signal: manual, not before the radio has measured it", meter({ auto: false }, {}, 100), ["S–", 13, 0]);
-  check("signal: automatic has no number", (([text, all, lit]) => [text, all, lit > 0])(meter({}, {})), ["", 13, true]);
+  check("signal: automatic, nothing until the number is there", meter({}, {}), ["S–", 13, 0]);
+  const was = strength.was;
+  strength.was = "A:STRG >";
+  const loan = new FakeRadio({ view: "spectrum", auto: false }), seen = findShapes(findText(loan.frame.screen));
+  addSignalMeter(seen, false);
+  check("signal: still shows A while the page reads the number", [seen.runs.some(run => run.text === "A:STRG >"), seen.runs.some(run => run.text.startsWith("M "))], [true, false]);
+  strength.was = was;
   check("signal: not on other screens", ["main", "entry", "closeup"].map(view => meter({ view }, {})[1]), [0, 0, 0]);
   check("signal: central, whatever it shows", meterEnds.every(end => Math.abs(end + SIGNAL.left - WIDTH) < 0.01), true);
   receivingSince = null;
@@ -505,6 +499,46 @@ const fmCases = () => [
   fmCase("turn off, digits typed", {}, k => k.quick.main(), (f, s, v, r) => [s.ok, r.view === "main"], { typed: "10" }),
 ];
 
+// Automatic squelch, with the strength read in manual. act(radio, reader, at) runs every 50 ms, at in ms; the signal is on from 200 to 3000.
+// If the computer held the page up for longer than STALL_MS and the case failed, it runs again, at most twice: the signal may have come and gone unseen.
+const STALL_MS = 400;
+async function loanCase(name, options, wanted, { act = () => {}, was = null, ms = 8500, gap = null } = {}, again = 2) {
+  await slot();
+  const radio = new FakeRadio({ view: "spectrum", ...options }), tuner = new Tuner(radio), reader = new StrengthReader(tuner, () => true, () => true), seen = [];
+  reader.was = was;
+  let last = 0, stall = 0;
+  for (let start = performance.now(), at = 0; at < ms; at = performance.now() - start) {
+    stall = Math.max(stall, at - last);
+    last = at;
+    const on = at > 200 && at < 3000 && !(gap && at > gap && at < gap + 700);
+    if (on !== !!radio.signal) { radio.signal = on ? { mhz: "134.85000", dbm: -106 } : null; radio.show(); }
+    reader.check(radio.listening);
+    await act(radio, reader, at, tuner);
+    if (on && !radio.auto) seen.push(at);
+    await sleep(50);
+  }
+  leave();
+  const got = wanted(radio, reader, seen);
+  if (again && stall > STALL_MS && !got.every(Boolean)) return loanCase(name, options, wanted, { act: act.again?.() ?? act, was, ms, gap }, again - 1);
+  return () => check(`strength: ${name}${got.every(Boolean) ? "" : ` (auto ${radio.auto}; was ${reader.was}; keys ${radio.log}; from ${seen[0]}; cuts ${radio.cuts})`}`, got, got.map(() => true));
+}
+const once = (after, job) => { let done = false; return Object.assign(async (radio, reader, at, tuner) => { if (!done && at > after) { done = true; await job(radio, reader, tuner); } }, { again: () => once(after, job) }); };
+const userKey = key => (radio, reader) => { if (!reader.beforeKey(key, false)) radio.press(key); };
+const paidBack = (r, s, seen) => [r.auto, s.was === null, seen[0] < 1200, !r.cuts];
+const loanCases = () => [
+  loanCase("read, then automatic again", {}, (r, s, seen) => [...paidBack(r, s, seen), r.log.length === 2]),
+  loanCase("a pause in the talking doesn't switch", {}, (r, s, seen) => [...paidBack(r, s, seen), r.log.length === 2], { gap: 1500 }),
+  ...[{ lose: [2] }, { late: 2 }].map(fault => loanCase(`key ${JSON.stringify(fault)}`, fault, paidBack, { ms: 12000 })),
+  ...[{ lose: [1] }, { late: 1 }].map(fault => loanCase(`key ${JSON.stringify(fault)}`, fault, (r, s) => [r.auto, s.was === null], { ms: 12000 })),
+  loanCase("manual stays manual", { auto: false }, (r, s) => [!r.auto, !r.log.length]),
+  loanCase("MENU then means manual", {}, (r, s) => [!r.auto, s.was === null, r.log.length === 1], { act: once(2000, userKey(KEY.MENU)) }),
+  loanCase("3 still changes the automatic line", {}, (r, s) => [r.auto, s.was === null, r.sense === 2], { act: once(2000, userKey(KEY.N3)) }),
+  loanCase("EXIT leaves it in automatic", {}, (r, s) => [r.auto, r.view === "main"], { act: once(2000, userKey(KEY.EXIT)) }),
+  loanCase("a button's job finds it in automatic", {}, (r, s) => [r.auto, s.was === null, s.found === true], { act: once(2000, (r, s, t) => t.run(async () => { s.found = r.auto; })) }),
+  loanCase("A / M then means manual", {}, (r, s) => [!r.auto, s.was === null], { act: once(2000, (r, s, t) => t.run(() => new QuickKeys(t).squelchMode())) }),
+  loanCase("put back after the page was closed", { auto: false }, (r, s) => [r.auto, s.was === null], { was: "A:NORM >" }),
+];
+
 // The cases run side by side, each with its own radio that follows the firmware's key handling.
 async function tuneCase(name, options, preset, wanted) {
   await slot();
@@ -524,6 +558,7 @@ const AIR_ROW = ["", 134.575, 135.375, 128, 6.25, "AM", "25"];
 const ready = { view: "spectrum", countIndex: 0, step: 6, mode: 1 };  // only the frequency is wrong
 const stops = text => (radio, result) => [!result.ok, result.text.includes(text)];
 Promise.all([
+  ...loanCases(),
   ...quickCases(),
   ...fmCases(),
   ...(fmBuiltIn = false, fmCases()),

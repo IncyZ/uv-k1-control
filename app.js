@@ -3,7 +3,8 @@
 
 const LONG_PRESS_MS = 500;
 const NAMES_ROOM = 236;  // height kept free below the screen for a full list of station names
-const ARROWS_BESIDE_NAMES = 1200;  // narrower screens have the arrow buttons above the names
+const ARROWS_BESIDE_NAMES = 1150;  // narrower screens have the arrow buttons above the names
+const SMALLEST_FOR_CONTROLS = 0.78;  // how far the screen may shrink so that its controls fit beside it
 const FRAME = 12;  // width of the border around the screen, as in style.css
 const $ = id => document.getElementById(id);
 
@@ -25,6 +26,7 @@ for (let n = 0; n <= 9; n++) SHORTCUTS[n] = n;
 
 const link = new RadioLink(update);
 const tuner = new Tuner(link);
+const strength = new StrengthReader(tuner, () => !held.size && !link.keys.length, () => !!heard?.now && meterFits(findText(link.frame.screen).runs));
 const buttons = new Map();  // key -> button
 const held = new Map();     // key -> long-press timer, or null once sent
 const pcKeys = new Map();   // physical PC key -> radio key
@@ -43,7 +45,10 @@ function draw() {
   const box = $("screenBox");
   const top = box.getBoundingClientRect().top + window.scrollY;
   const roomX = (box.clientWidth - 2 * FRAME) * dpr, roomY = Math.max(200, window.innerHeight - top - 20 - 2 * FRAME - Math.min(NAMES_ROOM, window.innerHeight / 4)) * dpr;
-  const unitX = Math.max(1, Math.floor(Math.min(roomX / WIDTH, roomY * 6 / (HEIGHT * 7))));
+  const largest = Math.max(1, Math.floor(Math.min(roomX / WIDTH, roomY * 6 / (HEIGHT * 7))));
+  const withControls = Math.floor((roomX - 2 * SIDE_TIGHT * dpr) / WIDTH);
+  const fits = Math.round(withControls * 7 / 6) / dpr >= LOWEST_DOT;
+  const unitX = fits && withControls >= largest * SMALLEST_FOR_CONTROLS ? Math.min(largest, withControls) : largest;
   const unitY = Math.max(1, Math.round(unitX * 7 / 6));
   const canvas = $("screen");
   paint(canvas, link.frame ? link.frame.screen : new Uint8Array(SCREEN_BYTES), unitX, unitY, fmLabel(), receiving());
@@ -59,6 +64,7 @@ function draw() {
 function update() {
   if (link.frame) checkHeard(link.frame);  // not in draw(), which stops while the tab is in the background
   checkFm();
+  if (link.frame) strength.check(receiving());
   if (!drawQueued) {
     drawQueued = true;
     requestAnimationFrame(draw);
@@ -103,7 +109,7 @@ function press(key) {
   buttons.get(key).classList.add("down");
   held.set(key, setTimeout(() => {
     held.set(key, null);
-    link.press(key, true);
+    if (!strength.beforeKey(key, true)) link.press(key, true);
   }, LONG_PRESS_MS));
 }
 
@@ -114,7 +120,7 @@ function release(key, send = true) {
   buttons.get(key).classList.remove("down");
   if (timer !== null) {
     clearTimeout(timer);
-    if (send) link.press(key);
+    if (send && !strength.beforeKey(key, false)) link.press(key);
   }
 }
 
@@ -197,9 +203,11 @@ $("connect").addEventListener("click", event => {
 });
 $("disconnect").addEventListener("click", event => {
   event.currentTarget.blur();
-  link.disconnect();
+  // Leaves the squelch as the user had it. If that doesn't work it is done after the next Connect.
+  tuner.run(() => {}).finally(() => link.disconnect());
 });
 
+setInterval(() => { if (link.frame) strength.check(receiving()); }, 200);
 setInterval(() => {
   $("fps").textContent = link.connected ? `${link.frameCount - lastCount} fps` : "";
   lastCount = link.frameCount;

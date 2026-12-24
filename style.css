@@ -1,6 +1,7 @@
 :root { color-scheme: dark; --bg: #0f172a; --panel: #1e293b; --key: #334155; --blue: #2563eb; --text: #e2e8f0; --dim: #94a3b8; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { scrollbar-gutter: stable; }  /* or the screen could change size as the scroll bar comes and goes */
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px "Segoe UI", system-ui, sans-serif; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 20px; background: var(--panel); }
 h1 { font-size: 18px; margin: 0; }
@@ -39,7 +40,7 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 .beside .jump button { position: absolute; top: 0; border-color: #3b5fa8; transform: translate(-50%, -50%); background: #0a2a6a; }
 .tight .control { gap: 3px; }
 .tight .squelch { width: 65px; }
-.tight .nudge { min-width: 31px; height: 34px; padding: 0; font-size: 19px; }
+.tight .nudge { min-width: 31px; height: var(--low); padding: 0; font-size: 19px; }
 .tight .nudge:only-of-type { min-width: 65px; font-size: 14px; }
 #bands { padding: 16px 19px; background: #14171c; border-radius: 10px; }
 #bandHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -68,13 +69,15 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
   /* Room for the list beside the radio's screen. */
   #left { flex-direction: row; }
   #screenBox { flex: 1; }
-  #bands { flex: 0 0 540px; align-self: flex-start; }
+  #bands { flex: 0 0 400px; align-self: flex-start; }
   #bandList { max-height: calc(100vh - 310px); }
   #fm #fmList { min-height: 400px; }
 }
+@media (min-width: 3000px) { #bands { flex-basis: 540px; } }
 #screen { display: inline-block; vertical-align: top; box-sizing: content-box; border: 12px solid #0a2a6a; border-radius: 14px; background: #0a2a6a; }
 #under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; max-width: 100%; margin: 12px auto 0; }
-#under.narrow #names { order: 1; flex-basis: 100%; }
+#under.narrow #names { order: 1; flex-basis: 100%; max-width: none; }
+#under.narrow .moves { flex: 1 1 200px; max-width: 300px; }
 .moves { flex: 0 1 300px; display: flex; gap: 8px; }
 .move { flex: 1 1 88px; min-width: 0; min-height: 56px; padding: 6px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; }
 .move svg { display: block; margin: 0 auto; max-width: 100%; fill: none; stroke: #38b6ff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -84,7 +87,7 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 .move.down small { color: inherit; }
 #moveStatus { flex-basis: 100%; margin: 0; color: #fbbf24; font-size: 14px; }
 #moveStatus:empty { display: none; }
-#names { flex: 0 1 792px; min-width: 0; margin: 0 auto; padding: 12px 18px; background: #14171c; border-radius: 10px; text-align: left; }
+#names { flex: 1 1 480px; min-width: 0; max-width: 792px; margin: 0 auto; padding: 12px 18px; background: #14171c; border-radius: 10px; text-align: left; }
 #names h2 { margin: 0 0 8px; font-size: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
 #names h2.on { color: #4ade80; }
 #names ul { list-style: none; margin: 0; padding: 0; }
@@ -107,6 +110,12 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 aside { flex: 0 1 398px; background: #14171c; border-radius: 10px; padding: 19px; }
 aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
 .together { white-space: nowrap; }
+#help summary { color: var(--dim); font-size: 14px; cursor: pointer; }
+@media (min-height: 1121px) { #help summary { display: none; } }
+@media (min-width: 1000px) {
+  /* The panel scrolls by itself, so the radio's screen stays in sight. */
+  aside { position: sticky; top: 20px; max-height: calc(100vh - 102px); overflow-y: auto; scrollbar-width: thin; }
+}
 #keypad { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 72px) 56px; gap: 10px; margin-bottom: 12px; }
 #keypad button { padding: 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 21px; font-weight: 600; line-height: 1.2; touch-action: none; user-select: none; }
 #keypad .menu { color: #2ecc71; }
@@ -133,7 +142,12 @@ aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
   #fm { flex: 1; }
   #quickDetails, #fmDetails { align-self: flex-start; }
   aside #fmList { flex: 1 1 0; min-height: 232px; max-height: none; }
-  aside > div > h2:first-child { margin-top: 0; }
+  aside > div > h2:first-child, #fm:first-child > h2 { margin-top: 0; }
+}
+@media (min-width: 1500px) and (max-height: 1120px) {
+  aside { padding: 14px 19px; }
+  #keypad { grid-template-rows: repeat(4, 54px) 44px; gap: 8px; }
+  #lockButtons button { min-height: 44px; }
 }
 aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
