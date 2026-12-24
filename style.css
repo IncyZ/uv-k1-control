@@ -88,7 +88,12 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #moveStatus { flex-basis: 100%; margin: 0; color: #fbbf24; font-size: 14px; }
 #moveStatus:empty { display: none; }
 #names { flex: 1 1 480px; min-width: 0; max-width: 792px; margin: 0 auto; padding: 12px 18px; background: #14171c; border-radius: 10px; text-align: left; }
-#names h2 { margin: 0 0 8px; font-size: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#namesHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 34px; margin-bottom: 6px; }
+#hold { padding: 6px 16px; font-size: 14px; font-weight: 600; }
+#names #holdStatus { margin: 0 0 6px; }
+#names #holdStatus:empty { display: none; }
+#names #holdStatus.problem { color: #fbbf24; }
+#names h2 { margin: 0; font-size: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
 #names h2.on { color: #4ade80; }
 #names ul { list-style: none; margin: 0; padding: 0; }
 #names li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 3px 0; }

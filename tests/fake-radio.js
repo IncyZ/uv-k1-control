@@ -8,10 +8,14 @@ const FAKE_MODES = ["FM", "AM", "USB"], FAKE_WIDTHS = ["25", "12.5", "6.25"];
 class FakeRadio {
   // view: "main", "menu", "spectrum", "closeup" or "entry". lose: these key presses (counted from 1)
   // main: the VFO, as { mhz: 135.1, step: "8.33K", width: "WIDE", mode: 1 }; the spectrum then opens around it, as on the radio.
+  // tuned: the main screen in full, with typing, as { units: 14550000, bands: { F3: { step: 1250, mode: 0 } } }; bands not given are 12.5k FM.
   // have no effect; late: this one takes 1.9 s. covered: a signal is drawn over the listening bandwidth; "gone": it can't be made out at all. app: false if it isn't installed.
-  constructor({ view = "main", countIndex = 1, step = 12, mode = 0, width = 0, start = 14413125, lose = [], covered = false, app = true, locked = false, gainMenu = false, delay = 20, late = 0, entry = "", vfo = 1, rxMode = 2, squelch = 1, channels = false, flipped = false, rxItem = 53, main = null, fm = {}, jump, auto = true, noLine = false, level = -122, sense = 1, floor = -130 } = {}) {
-    Object.assign(this, { view, countIndex, step, mode, width, start, lose, covered, app, locked, gainMenu, delay, late, entry, vfo, rxMode, squelch, channels, flipped, rxItem, main });
-    Object.assign(this, { channel: false, scanning: false, light: "normal", item: 0, digits: "", choice: 0, saves: 0 });
+  constructor({ view = "main", countIndex = 1, step = 12, mode = 0, width = 0, start = 14413125, lose = [], covered = false, app = true, locked = false, gainMenu = false, delay = 20, late = 0, entry = "", vfo = 1, rxMode = 2, squelch = 1, channels = false, channel = false, modeItem = 12, flipped = false, rxItem = 53, main = null, tuned = null, fm = {}, jump, auto = true, noLine = false, level = -122, sense = 1, floor = -130 } = {}) {
+    Object.assign(this, { view, countIndex, step, mode, width, start, lose, covered, app, locked, gainMenu, delay, late, entry, vfo, rxMode, squelch, channels, flipped, rxItem, main, modeItem });
+    this.typed = "";
+    this.tuned = tuned && { units: tuned.units, bands: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => [`F${n}`, { step: 1250, mode: 0, ...tuned.bands?.[`F${n}`] }])) };
+    this.mainSaves = 0;
+    Object.assign(this, { channel, scanning: false, light: "normal", item: 0, digits: "", choice: 0, saves: 0 });
     this.connected = true;
     this.jump = jump ?? this.halfWidth;  // units of 10 Hz; 80000 when the radio has just been switched on
     Object.assign(this, { auto, noLine, level, sense, floor });  // floor: the noise, which the level can't go below
@@ -47,6 +51,25 @@ class FakeRadio {
     }, this.due - performance.now());
   }
 
+  get band() { return this.tuned.bands[bandLabel(this.tuned.units)]; }
+
+  // A digit on the main screen, as in MAIN_Key_DIGITS: each one after the first is tuned to at once, rounded to the band's step.
+  typeDigit(key) {
+    if (!this.typed) this.backup = this.tuned.units;
+    if (this.typed.length < 6) this.typed += key;
+    const count = this.typed.length;
+    if (count > 1) {
+      this.tuned.units = Number(this.typed.padEnd(6, "0")) * 100;
+      this.tuned.units = roundToStep(this.tuned.units, this.band.step);
+    }
+    this.typedFor(count === 1 ? 8000 : count === 6 ? 500 : 2500);
+  }
+
+  typedFor(ms) {
+    clearTimeout(this.typing);
+    this.typing = setTimeout(() => { this.typed = ""; this.show(); }, ms);
+  }
+
   // In the FM app a new key replaces one that is still down, which then never counts, except for the arrows.
   pressFm(key) {
     const arrow = key === KEY.UP || key === KEY.DOWN, late = this.log.length === this.late ? 1900 : this.delay, now = performance.now();
@@ -73,11 +96,28 @@ class FakeRadio {
       }
       if (key === KEY.F) { this.fKey = !this.fKey; return; }
       if (key === KEY.EXIT) this.scanning = false;
+      if (this.tuned && !this.fKey) {
+        if (key <= 9) this.typeDigit(key);
+        if (key === KEY.EXIT && this.typed) {
+          this.typed = this.typed.slice(0, -1);
+          if (!this.typed) this.tuned.units = this.backup;
+          this.typedFor(8000);
+        }
+        if (key === KEY.UP || key === KEY.DOWN) this.tuned.units += (key === KEY.UP ? 1 : -1) * this.band.step;
+      }
+      if (this.tuned && this.fKey && (key === KEY.SIDE1 || key === KEY.SIDE2)) {
+        const at = MAIN_STEPS.indexOf(this.band.step) + (key === KEY.SIDE1 ? 1 : -1);
+        this.band.step = MAIN_STEPS[at] ?? this.band.step;
+      }
       if (key === KEY.MENU) { this.view = "categories"; this.digits = ""; }
       if (!this.fKey) return;
       this.fKey = false;
       if (key === KEY.N5 && this.app) {
         this.view = "spectrum";
+        if (this.tuned) {
+          this.start = this.tuned.units - (64 >> this.countIndex) * FAKE_STEPS[this.step];
+          this.mode = this.band.mode;
+        }
         if (this.main) {
           this.start = Math.round(this.main.mhz * 1e5) - (64 >> this.countIndex) * FAKE_STEPS[this.step];
           this.mode = this.main.mode;
@@ -91,18 +131,18 @@ class FakeRadio {
       if (key === KEY.EXIT) this.view = "main";
     } else if (this.view === "categories" || this.view === "list") {
       if (key === KEY.EXIT) this.view = this.view === "list" ? "categories" : "main";
-      else if (key === KEY.MENU) { this.view = this.view === "list" ? "setting" : "list"; this.choice = this.rxMode; }
+      else if (key === KEY.MENU) { this.view = this.view === "list" ? "setting" : "list"; this.choice = this.shownChoice; }
       else if (key <= 9) {
         this.digits += key;
         this.item = Number(this.digits);
         if (this.digits.length === 2) this.digits = "";
         this.view = "list";
-        this.choice = this.rxMode;
+        this.choice = this.shownChoice;
       }
     } else if (this.view === "setting") {
       if (key === KEY.EXIT) this.view = "list";
       if (key <= 5) this.choice = key;
-      if (key === KEY.MENU) { this.view = "list"; this.saves++; if (this.item === this.rxItem) this.rxMode = this.choice; }
+      if (key === KEY.MENU) { this.view = "list"; this.saves++; if (this.item === this.rxItem) this.rxMode = this.choice; if (this.item === this.modeItem && this.tuned) this.band.mode = this.choice; }
     } else if (this.view === "closeup") {
       if (key !== KEY.EXIT) return;
       if (this.gainMenu) this.gainMenu = false; else this.view = "spectrum";
@@ -132,6 +172,8 @@ class FakeRadio {
     }
   }
 
+  get shownChoice() { return this.item === this.modeItem && this.tuned ? this.band.mode : this.rxMode; }
+
   get listening() {
     return !!this.signal && this.view === "spectrum" && !this.skipped.has(this.signal.mhz);
   }
@@ -153,8 +195,8 @@ class FakeRadio {
       if (this.fKey) F_KEY_ICON.match(/../g).forEach((h, i) => put(80 + i, 0, parseInt(h, 16)));
       const top = this.rxMode === 0 ? 8 : this.vfo ? 40 : 8, icon = (hex, x) => hex.match(/../g).forEach((h, i) => put(x + i, 0, parseInt(h, 16)));
       ARROW.forEach((bits, x) => put(x, top, bits));
-      small(this.channel ? "0001" : "F3", 2, top + 8);
-      medium("CH-0001", 36, top);
+      small(this.channel ? "0001" : this.tuned ? bandLabel(this.tuned.units) : "F3", 2, top + 8);
+      if (this.tuned) this.drawTuned(screen, top); else medium("CH-0001", 36, top);
       tiny(`SQL${this.squelch}`, 110, top + 17);
       if (this.main) {
         tiny(this.main.step, 58, top + 17);
@@ -174,9 +216,9 @@ class FakeRadio {
       for (let page = 1; page < 8; page++) put(edge, page * 8, 0xFF);
       for (let x = 0; x < edge; x += 2) put(x, 48, 0x40);
       if (edge === 64) { medium("Radio", 0, 24); return screen; }
-      const title = this.item === this.rxItem ? "RxMode" : "Sql";
+      const title = this.item === this.rxItem ? "RxMode" : this.item === this.modeItem ? "Mode" : "Sql";
       medium(title, 0, this.view === "setting" ? 8 : 24);
-      const value = title === "Sql" ? ["1"] : [["MAIN", "ONLY"], ["DUAL RX", "RESPOND"], ["CROSS", "BAND"], ["MAIN TX", "DUAL RX"], ["FULL RX", "RESPOND"], ["MAIN TX", "FULL RX"]][this.choice];
+      const value = title === "Sql" ? ["1"] : title === "Mode" ? [FAKE_MODES[this.choice]] : [["MAIN", "ONLY"], ["DUAL RX", "RESPOND"], ["CROSS", "BAND"], ["MAIN TX", "DUAL RX"], ["FULL RX", "RESPOND"], ["MAIN TX", "FULL RX"]][this.choice];
       value.forEach((line, i) => medium(line, 50 + (78 - line.length * 8 >> 1), value.length === 1 ? 24 : 16 + i * 16));
       return screen;
     }
@@ -198,6 +240,22 @@ class FakeRadio {
       tiny(mhz(this.start + count * step), 93, 57);
     }
     return screen;
+  }
+
+  drawTuned(screen, top) {
+    const { put, tiny, small } = fakePen(screen), { units, bands } = this.tuned, { step, mode } = bands[bandLabel(units)];
+    const text = this.typed ? this.typed.padEnd(6, "-") : String(Math.floor(units / 100)).padStart(6);
+    let x = 32;
+    for (const char of `${text.slice(0, 3)}.${text.slice(3)}`) {
+      if (char === ".") { for (let i = 0; i < 3; i++) put(x + i, top + 8, 0x60); x += 3; continue; }
+      if (char !== " ") BIG_DIGITS[char].match(/../g).forEach((h, i) => put(x + 2 + i % 10, top + 8 * (i >= 10), parseInt(h, 16)));
+      x += 13;
+    }
+    if (!this.typed) small(String(units % 100).padStart(2, "0"), 114, top + 8);
+    tiny(FAKE_MODES[mode], 3, top + 17);
+    tiny("LOW1", 24, top + 17);
+    tiny(`${(step / 100).toFixed(2)}K`, 58, top + 17);
+    tiny("WIDE", 91, top + 17);
   }
 
   status(screen) {

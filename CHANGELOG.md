@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Hold button: stay on one frequency, then go back to the same spectrum
+
 ## 0.1.0 (first public version)
 
 - Live screen with smooth text and spectrum, over USB-C or a 2-pin cable

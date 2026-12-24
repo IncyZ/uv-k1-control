@@ -36,7 +36,11 @@
         <div id="under">
           <div id="moveDown" class="moves" role="group" aria-label="Move the spectrum down" hidden></div>
           <section id="names" hidden>
-            <h2 id="namesTitle">Station names</h2>
+            <div id="namesHead">
+              <h2 id="namesTitle">Station names</h2>
+              <button id="hold" hidden>Hold</button>
+            </div>
+            <p id="holdStatus" role="status"></p>
             <ul id="namesList"></ul>
             <p id="namesNote">Names appear here when the spectrum stops on a signal.</p>
           </section>
@@ -168,6 +172,7 @@
   <script src="uk-plan.js"></script>
   <script src="my-stations.js"></script>
   <script src="names.js"></script>
+  <script src="hold.js"></script>
   <script src="lockout.js"></script>
   <script src="settings.js"></script>
   <script src="start.js"></script>

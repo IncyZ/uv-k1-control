@@ -20,7 +20,7 @@
 <script src="../tune.js"></script>
 <script src="fake-fm.js"></script>
 <script src="fake-radio.js"></script>
-<div hidden><button id="lockTimed"></button><button id="lockKeep"></button><button id="clearLockouts"></button><button id="fileSave"></button><button id="fileLoad"></button><input id="fileChoice"><div id="fileAsk"><p id="fileText"></p><button id="fileAdd"></button><button id="fileReplace"></button><button id="fileCancel"></button></div><div id="lockouts"></div><ul id="lockoutList"></ul><div id="quick"></div><p id="quickStatus"></p><section id="bands" aria-label="Favourite bands"><div id="bandHead"><h2>Favourite bands</h2><button id="saveBand" class="radio primary" title="Saves what the spectrum shows now: range, step, FM or AM, bandwidth and squelch">Save band + settings</button></div><form id="bandForm" hidden><input id="bandName" autocomplete="off" maxlength="30" aria-label="Name for this band"><button class="primary">Save</button><button type="button" id="bandCancel">Cancel</button></form><p id="bandStatus" role="status"></p><button id="bandDetails" hidden>Save details</button><p id="bandHelp">Set the spectrum up how you like it, then click Save band + settings.</p><ul id="bandList" hidden></ul></section><button id="quickDetails"></button><section id="fm" aria-label="FM radio"><h2>FM radio</h2><div id="fmNow"><div><strong id="fmMhz">Off</strong><span id="fmName"></span></div><button id="fmPower" class="radio" title="F 0. While it is on, the radio plays only this">Turn on</button></div><div id="fmButtons"><button id="fmPrevious" class="radio" title="The station before this one in the list">◀ Previous</button><button id="fmSeek" class="radio" title="Looks for the next station up the band">Seek</button><button id="fmNext" class="radio" title="The station after this one in the list">Next ▶</button><button id="fmDown" class="radio playing" title="0.1 MHz down">− 0.1</button><button id="fmAdd" class="playing" title="Adds what is playing to the list">Add to list</button><button id="fmUp" class="radio playing" title="0.1 MHz up">+ 0.1</button></div><form id="fmTune"><input id="fmInput" inputmode="decimal" autocomplete="off" placeholder="Such as 95.5" aria-label="FM frequency in MHz"><button class="radio">Tune</button><button type="button" id="fmBand" class="radio" title="Sets the radio's FM band to 87.5–108 MHz">Set 87.5–108M</button></form><p id="fmStatus" role="status"></p><button id="fmDetails" hidden>Save details</button><div id="fmHead"><span id="fmCount"></span><button id="fmRead" class="radio" title="Adds the stations stored in the radio to this list">Read from radio</button><button id="fmScan" class="radio" title="The radio searches the whole band and stores what it finds">Scan &amp; store</button></div><ul id="fmList"></ul></section></div>
+<div hidden><button id="hold"></button><p id="holdStatus"></p><button id="lockTimed"></button><button id="lockKeep"></button><button id="clearLockouts"></button><button id="fileSave"></button><button id="fileLoad"></button><input id="fileChoice"><div id="fileAsk"><p id="fileText"></p><button id="fileAdd"></button><button id="fileReplace"></button><button id="fileCancel"></button></div><div id="lockouts"></div><ul id="lockoutList"></ul><div id="quick"></div><p id="quickStatus"></p><section id="bands" aria-label="Favourite bands"><div id="bandHead"><h2>Favourite bands</h2><button id="saveBand" class="radio primary" title="Saves what the spectrum shows now: range, step, FM or AM, bandwidth and squelch">Save band + settings</button></div><form id="bandForm" hidden><input id="bandName" autocomplete="off" maxlength="30" aria-label="Name for this band"><button class="primary">Save</button><button type="button" id="bandCancel">Cancel</button></form><p id="bandStatus" role="status"></p><button id="bandDetails" hidden>Save details</button><p id="bandHelp">Set the spectrum up how you like it, then click Save band + settings.</p><ul id="bandList" hidden></ul></section><button id="quickDetails"></button><section id="fm" aria-label="FM radio"><h2>FM radio</h2><div id="fmNow"><div><strong id="fmMhz">Off</strong><span id="fmName"></span></div><button id="fmPower" class="radio" title="F 0. While it is on, the radio plays only this">Turn on</button></div><div id="fmButtons"><button id="fmPrevious" class="radio" title="The station before this one in the list">◀ Previous</button><button id="fmSeek" class="radio" title="Looks for the next station up the band">Seek</button><button id="fmNext" class="radio" title="The station after this one in the list">Next ▶</button><button id="fmDown" class="radio playing" title="0.1 MHz down">− 0.1</button><button id="fmAdd" class="playing" title="Adds what is playing to the list">Add to list</button><button id="fmUp" class="radio playing" title="0.1 MHz up">+ 0.1</button></div><form id="fmTune"><input id="fmInput" inputmode="decimal" autocomplete="off" placeholder="Such as 95.5" aria-label="FM frequency in MHz"><button class="radio">Tune</button><button type="button" id="fmBand" class="radio" title="Sets the radio's FM band to 87.5–108 MHz">Set 87.5–108M</button></form><p id="fmStatus" role="status"></p><button id="fmDetails" hidden>Save details</button><div id="fmHead"><span id="fmCount"></span><button id="fmRead" class="radio" title="Adds the stations stored in the radio to this list">Read from radio</button><button id="fmScan" class="radio" title="The radio searches the whole band and stores what it finds">Scan &amp; store</button></div><ul id="fmList"></ul></section></div>
 <script>const $ = id => document.getElementById(id), link = { connected: false }, tuner = new Tuner(link), update = () => {};</script>
 <script src="../buttons.js"></script>
 <script src="../quick.js"></script>
@@ -32,6 +32,7 @@
 <script src="../stations.js"></script>
 <script src="../uk-plan.js"></script>
 <script src="../names.js"></script>
+<script src="../hold.js"></script>
 <script src="../lockout.js"></script>
 <script src="../settings.js"></script>
 <script>
@@ -360,6 +361,52 @@ const AIR_VFO = { mhz: 135.1, step: "8.33K", width: "WIDE", mode: 1 }, OPENED = 
 // [name, options, count, step, mode, listening width, left edge]
 const follows = (name, options, ...wanted) => quickCase(`spectrum follows the main screen: ${name}`, { ...OPENED, ...options }, pressButton("Spectrum"),
   (r, s) => { const g = r.settings; return [s.ok, r.view === "spectrum", ...[g.count, g.step, g.mode, g.width, Math.round(g.start * 1e5)].map((v, i) => v === wanted[i])]; });
+check("hold: captured main screen", mainVfo(real("normal")), { label: "F3", units: 14493125, typing: null, step: 1250, mode: "FM" });
+check("hold: what the radio makes of typed frequencies", [[11801000, 833], [11801500, 833], [11802500, 833], [14491200, 1250], [44600600, 625], [24382500, 2500], [14512300, 1]].map(([units, step]) => roundToStep(units, step)),
+  [11800833, 11801666, 11802500, 14491250, 44600625, 24382500, 14512300]);
+check("hold: what to type", [[11800833, 833], [11801666, 833], [14491250, 1250], [44600625, 625], [44600625, 1250], [7600000, 1250]].map(([units, step]) => digitsFor(units, step).digits), ["118008", "118017", "144913", "446006", "446006", "076000"]);
+check("hold: bands", [7600000, 10800000, 13699999, 13700000, 24382500, 37180000, 40000000, 47000000].map(bandLabel), ["F1", "F2", "F2", "F3", "F4", "F5", "F6", "F7"]);
+// Holds a signal and goes back. During the hold the radio must be on it; afterwards everything must be as it was.
+const HOME = { units: 14550000, bands: { F2: { step: 2500, mode: 1 }, F6: { step: 625 } } };
+const SPECTRUM_145 = { view: "spectrum", countIndex: 1, step: 9, mode: 0, start: 14520000, rxMode: 0, tuned: HOME };
+function holdCase(name, options, signal, { units = signal.units, step } = {}) {
+  let during = null, first = null;
+  const state = r => JSON.stringify([r.tuned, r.rxMode, r.view, r.settings, r.auto, r.sense, r.auto ? 0 : r.level]);
+  return quickCase(`hold ${name}`, options, async k => {
+    const keys = new HoldKeys(k.tuner), radio = k.tuner.link;
+    first = state(radio);
+    const held = await keys.start(signal, null);
+    await sleep(600);
+    during = [radio.view === "main", radio.rxMode === 0, !radio.fKey, radio.tuned.units === units, FAKE_MODES[radio.band.mode] === signal.mode, held.units === units, !step || radio.band.step === step];
+    return keys.back(held);
+  }, (r, s) => [s.ok, ...(during ?? [false]), state(r) === first]);
+}
+const HOLD_FAULTS = [2, 5, 9, 14, 18, 22, 27, 33, 40, 47].flatMap(n => [{ lose: [n] }, { late: n + 1 }]);
+const GB3WR = { units: 14560000, mode: "FM", step: 1250 }, TOWER = { units: 11800833, mode: "AM", step: 833 };
+const AIR_145 = { ...SPECTRUM_145, step: 7, mode: 1, start: 11790000, countIndex: 1 };
+const holdCases = () => [
+  holdCase("same band", SPECTRUM_145, GB3WR),
+  holdCase("manual squelch", { ...SPECTRUM_145, auto: false, level: -110 }, GB3WR),
+  holdCase("cross band before", { ...SPECTRUM_145, rxMode: 2 }, GB3WR),
+  holdCase("AM on an FM band", SPECTRUM_145, { ...GB3WR, mode: "AM" }),
+  holdCase("8.33k airband, 25k step before", AIR_145, TOWER, { step: 833 }),
+  holdCase("military UHF", SPECTRUM_145, { units: 24382500, mode: "AM", step: 2500 }),
+  holdCase("446", SPECTRUM_145, { units: 44600625, mode: "FM", step: 1250 }),
+  holdCase("a step the main screen can't use, same band", { ...SPECTRUM_145, tuned: { ...HOME, bands: { F3: { step: 10000 } } } }, { units: 14561250, mode: "FM", step: 1250 }, { step: 1250 }),
+  ...HOLD_FAULTS.map(fault => holdCase(`8.33k airband ${JSON.stringify(fault)}`, { ...AIR_145, rxMode: 2, ...fault }, TOWER, { step: 833 })),
+  quickCase("spectrum, F key lost", { lose: [1] }, k => k.spectrum(), (r, s) => [s.ok, r.view === "spectrum"]),
+  quickCase("hold with a saved channel on the main screen", { ...SPECTRUM_145, channel: true }, k => new HoldKeys(k.tuner).start(GB3WR, null), (r, s) => [!s.ok, s.text.includes("saved channel"), r.view === "spectrum"]),
+  quickCase("hold with very fine steps", { ...SPECTRUM_145, step: 1 }, k => new HoldKeys(k.tuner).start(GB3WR, null), (r, s) => [!s.ok, s.text.includes("2.5k"), !r.log.length]),
+  quickCase("hold above 1000 MHz", SPECTRUM_145, k => new HoldKeys(k.tuner).start({ ...GB3WR, units: 109000000 }, null), (r, s) => [!s.ok, !r.log.length]),
+  quickCase("hold, Mode somewhere else in the menu: all put back", { ...SPECTRUM_145, modeItem: 40 }, k => new HoldKeys(k.tuner).start({ ...GB3WR, mode: "AM" }, null),
+    (r, s) => [!s.ok, s.text.includes("Mode wasn't"), r.tuned.units === 14550000, r.saves === 0, r.view === "spectrum"]),
+  quickCase("hold again after leaving one another way: the first main frequency comes back", SPECTRUM_145, async k => {
+    const keys = new HoldKeys(k.tuner), one = await keys.start(GB3WR, null);
+    await k.spectrum();
+    const two = await keys.start({ ...GB3WR, units: 14578750 }, one);
+    return keys.back(two);
+  }, (r, s) => [s.ok, r.tuned.units === 14550000, r.view === "spectrum"]),
+];
 const PLACES = ["main", "categories", "list", "setting", "spectrum", "closeup", "entry", "fm", "finder"];
 const quickCases = () => [
   ...PLACES.map(view => quickCase(`main screen from ${view}`, { view, gainMenu: view === "closeup", entry: view === "entry" ? "145." : "" }, pressButton("Main screen"), (r, s) => [s.ok, r.view === "main", !r.saves])),
@@ -580,6 +627,7 @@ const stops = text => (radio, result) => [!result.ok, result.text.includes(text)
 Promise.all([
   ...loanCases(),
   ...quickCases(),
+  ...holdCases(),
   ...fmCases(),
   ...(fmBuiltIn = false, fmCases()),
   clearCase("8.33k", { step: 7 }), clearCase("top step", { step: 14 }), ...[1, 2].flatMap(n => [clearCase(`key ${n} lost`, { step: 7, lose: [n] }), clearCase(`key ${n} late`, { step: 7, late: n })]),

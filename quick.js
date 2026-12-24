@@ -5,6 +5,7 @@
 const LOCK_ICON = "7c464545454545467c", SCAN_ICON = "264949494932", ONE_VFO_ICON = "007f021c027f003e4141413e";
 const LIGHT_ICONS = { on: "0c12216d796d21120c", off: "0c122161616121120c" };
 const RX_MODE_ITEM = [5, 3], RX_MODE_TITLE = "RxMode";  // its number in the radio's full menu list
+const RX_MODES = ["MAIN ONLY", "DUAL RX RESPOND", "CROSS BAND", "MAIN TX DUAL RX", "FULL RX RESPOND", "MAIN TX FULL RX"];
 const MAIN_WIDTHS = { WIDE: "25", NAR: "12.5", "NAR+": "6.25" };
 const AIRBAND = { from: 118, to: 137, step: "8.33", mode: "AM", listen: "25" };
 const HOLD_TIMEOUT_MS = 3000;
@@ -167,27 +168,35 @@ class QuickKeys {
     return "Menu open. Main screen closes it";
   }
 
-  // Nothing is saved unless the screen shows the RxMode setting with the wanted choice.
-  async receiveMode(choice, value, done) {
+  async receiveMode(value, done) {
+    await this.menuSetting(RX_MODE_ITEM, RX_MODE_TITLE, RX_MODES, value);
+    return done;
+  }
+
+  // Changes a setting in the radio's menu. item: its number in the full list; choices: its values, in the radio's order.
+  // Nothing is saved unless the screen shows that setting with the wanted value. Resolves to the value it had.
+  async menuSetting(item, title, choices, value) {
     const { tuner } = this;
+    let was = null;
     const shows = (level, wanted) => screen => {
       const menu = readMenu(screen);
-      return menu?.level === level && menu.title === RX_MODE_TITLE && (!wanted || menu.value === wanted);
+      return menu?.level === level && menu.title === title && (!wanted || menu.value === wanted);
     };
     for (let attempt = 0; ; attempt++) {
       await this.main();
       try {
         await tuner.pressUntil(KEY.MENU, screen => readMenu(screen)?.level === "categories", "The menu didn't open");
-        await tuner.pressUntil(RX_MODE_ITEM[0], screen => readMenu(screen)?.level === "list", "The menu's list didn't open");
-        await tuner.pressUntil(RX_MODE_ITEM[1], shows("list"), "RxMode wasn't where it should be in the menu, so nothing was changed");
+        await tuner.pressUntil(item[0], screen => readMenu(screen)?.level === "list", "The menu's list didn't open");
+        await tuner.pressUntil(item[1], shows("list"), `${title} wasn't where it should be in the menu, so nothing was changed`);
         await sleep(SETTLE_MS / 2);  // the value can be drawn after the name
+        was ??= choices.find(choice => shows("list", choice)(this.screen)) ?? null;
         if (!shows("list", value)(this.screen)) {
-          await tuner.pressUntil(KEY.MENU, shows("setting"), "The RxMode setting didn't open");
-          await tuner.pressUntil(choice, shows("setting", value), "The radio didn't take the choice");
+          await tuner.pressUntil(KEY.MENU, shows("setting"), `The ${title} setting didn't open`);
+          await tuner.pressUntil(choices.indexOf(value), shows("setting", value), "The radio didn't take the choice");
           await tuner.pressUntil(KEY.MENU, shows("list", value), "The radio didn't save the choice");
         }
         await this.main();
-        return done;
+        return was;
       } catch (error) {
         if (!tuner.link.connected || attempt) {
           await this.main().catch(() => {});
@@ -509,9 +518,9 @@ const QUICK_BUTTONS = [
   ["Main screen", "EXIT", "Leaves the menu, spectrum or FM radio, and stops a scan", q => q.main()],
   ["Spectrum", "F 5", "Opens the spectrum around the main screen's frequency, with its step and bandwidth and automatic squelch. Airband is always 8.33k AM", q => q.spectrum()],
   ["Menu", "MENU", "Opens the radio's menu", q => q.menu()],
-  ["Single VFO", "RxMode", "Shows and listens to one frequency", q => q.receiveMode(KEY.N0, "MAIN ONLY", "Single VFO")],
-  ["Dual watch", "RxMode", "Listens to A and B in turn", q => q.receiveMode(KEY.N1, "DUAL RX RESPOND", "Dual watch")],
-  ["Cross band", "RxMode", "Listens to the one without the arrow", q => q.receiveMode(KEY.N2, "CROSS BAND", "Cross band: you hear the one without the arrow")],
+  ["Single VFO", "RxMode", "Shows and listens to one frequency", q => q.receiveMode("MAIN ONLY", "Single VFO")],
+  ["Dual watch", "RxMode", "Listens to A and B in turn", q => q.receiveMode("DUAL RX RESPOND", "Dual watch")],
+  ["Cross band", "RxMode", "Listens to the one without the arrow", q => q.receiveMode("CROSS BAND", "Cross band: you hear the one without the arrow")],
   ["Freq / Channel", "hold 3", "Switches between a frequency and your saved channels", q => q.frequencyOrChannel()],
   ["Swap A / B", "hold 2", "Moves the arrow to the other one", q => q.swap()],
   ["Scan", "hold *", "Starts scanning, or stops it", q => q.scan()],

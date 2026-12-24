@@ -210,6 +210,19 @@ try:
         for w, h in ((3440, 1270), (1920, 950), (1300, 1080)):
             call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False); time.sleep(.3); ev("scrollTo(0, 0); fakeRadio.show()"); time.sleep(.2)
             print(f"  layout {w}x{h}: screen, names bottom, page", ev("[...['screen', 'names'].map(i => { const r = $(i).getBoundingClientRect(); return [r.width, r.height, r.bottom].map(Math.round) }), document.documentElement.scrollHeight]")); shot(f"wide_{w}.png")
+        # Hold and back: with a signal, then on the last one heard; tuned with a key while holding; a refresh; left another way.
+        ev("Object.assign(fakeRadio, { auto: true, noLine: false, start: 14520000, step: 9, countIndex: 1, rxMode: 2, tuned: { units: 14550000, bands: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => ['F' + n, { step: 1250, mode: 0 }])) } }); strength.setWas(null)")
+        held_state = lambda: ev("[$('hold').textContent, $('hold').disabled, $('holdStatus').textContent, fakeRadio.view, fakeRadio.tuned.units, fakeRadio.rxMode, $('controls').hidden].join(' | ')")
+        def hold(what, wait=.6):
+            mouse("$('hold')", .01); time.sleep(1.5); print("    busy:", held_state()); shot("h_busy.png"); start = time.time()
+            while ev("holdJob") and time.time() - start < 40: time.sleep(.1)
+            took = time.time() - start + 1.5; time.sleep(wait); ev("fakeRadio.show()"); print(f"  hold, {what}, {took:.1f}s:", held_state(), names())
+        signal("145.60000", 0, 1); print("  hold, before:", held_state()); shot("h_before.png"); hold("held"); shot("h_held.png")
+        for _ in range(8): ev("link.frame.flags |= 1; 0"); time.sleep(.05)
+        ev("press(KEY.UP); release(KEY.UP)"); time.sleep(.3); ev("fakeRadio.show()"); time.sleep(.3); ev("fakeRadio.show()"); time.sleep(.3); ev("fakeRadio.show()"); print("  hold, one step up:", names()[1])
+        ev("hold = loadHold(); holdSeen = false; heard = null; shownNames = ''; nextCheck = 0; fakeRadio.show()"); print("  hold, after a refresh:", names()[1], "|", held_state())
+        hold("back"); shot("h_back.png"); signal(None, 0); hold("last heard"); ev("fakeRadio.view = 'spectrum'; fakeRadio.show()"); time.sleep(.3); ev("fakeRadio.show()"); print("  hold, spectrum opened another way:", held_state(), ev("[hold.active, hold.undo.home].join()"))
+        ev("setHold(null); fakeRadio.tuned = null; fakeRadio.step = 7; fakeRadio.countIndex = 0; fakeRadio.show()")
         signal("156.80000", 0); signal("137.50000", 0); signal(None, 0)
         ev("fakeRadio.view = 'main'; fakeRadio.show()"); time.sleep(.3); ev("fakeRadio.show()"); time.sleep(.2); print("  main screen:", names()[0])
         print("keypad key 9 sent while busy:", ev("fakeRadio.log.includes(KEY.N9)"))

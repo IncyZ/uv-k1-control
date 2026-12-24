@@ -78,6 +78,7 @@ function sitesDetail(station) {
 let heard = null;      // { units, step, mode, stations, now, at }: the last signal the spectrum stopped on
 let seen = "";         // the frequency and mode at the last check, to skip half-updated screens
 let nextCheck = 0;
+let shownNames = "";   // what showNames last wrote
 
 // Called for every new screen. The green light (RX) is on while the spectrum listens to a signal.
 function checkHeard(frame) {
@@ -85,9 +86,19 @@ function checkHeard(frame) {
   if (now < nextCheck) return;
   nextCheck = now + NAMES_CHECK_MS;
   const spectrum = link.connected && isSpectrum(frame.screen);
-  for (const id of ["names", "moveDown", "moveUp", "controls"]) $(id).hidden = !spectrum;
+  const holding = checkHold(frame.screen);
+  $("names").hidden = !spectrum && !holding && !holdJob;
+  for (const id of ["moveDown", "moveUp", "controls"]) $(id).hidden = !spectrum;
   if (spectrum) checkJumpSpot(frame.screen); else $("moveStatus").textContent = "";
+  if (holdJob) return;
   const wasNow = heard?.now;
+  if (holding) {
+    seen = "";
+    if (!heard) return;
+    heard.now = !!(frame.flags & FLAG.GREEN);
+    showNames();
+    return;
+  }
   if (!spectrum || !(frame.flags & FLAG.GREEN)) {
     seen = "";
     if (heard) heard.now = false;
@@ -113,9 +124,18 @@ function checkHeard(frame) {
 function showNames() {
   showLockouts();
   const mhz = (heard.units / 1e5).toFixed(5).replace(/00$/, "");
-  $("namesTitle").textContent = heard.now ? `Listening to ${mhz} MHz`
+  const holding = !!hold?.active;
+  $("hold").hidden = false;
+  $("hold").textContent = holding ? "Back to spectrum" : "Hold";
+  $("hold").title = holding ? "Opens the spectrum as it was, and puts the main screen's frequency back" : "Stays on this frequency, on the radio's main screen";
+  const title = holding ? `Holding ${mhz} MHz` : heard.now ? `Listening to ${mhz} MHz`
     : `Last heard: ${mhz} MHz at ${heard.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  const key = JSON.stringify([title, heard.now, heard.units, heard.mode]);
+  if (key === shownNames) return;
+  shownNames = key;
+  $("namesTitle").textContent = title;
   $("namesTitle").classList.toggle("on", heard.now);
+  updateButtons();
   const { stations } = heard, use = ukUse(heard.units, heard.step);
   // With nobody listed, what the frequency is for takes the place of a name.
   const rows = stations.length || !use ? stations.slice(0, NAMES_SHOWN) : [{ name: use.name, fullName: "What this frequency is for in the UK", use }];

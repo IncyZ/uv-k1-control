@@ -179,7 +179,9 @@ class Tuner {
     for (let i = 0; i < 2 && !isSpectrum(this.link.frame.screen); i++) {
       if (arrowPage(this.link.frame.screen) === null) throw new Error("Put the radio on its normal screen or the spectrum, then try again");
       this.onStep("opening the spectrum");
-      if (!fKey(this.link.frame.screen)) await this.pressUntil(KEY.F, fKey, "The F key didn't work. Check the radio isn't locked");
+      if (!fKey(this.link.frame.screen) && !await this.pressUntil(KEY.F, fKey, "").catch(this.unlessLost)) {
+        await this.pressUntil(KEY.F, fKey, "The F key didn't work. Check the radio isn't locked");
+      }
       await this.pressUntil(KEY.N5, isSpectrum, "", OPEN_TIMEOUT_MS).catch(this.unlessLost);
     }
     if (!isSpectrum(this.link.frame.screen)) throw new Error("The spectrum didn't open. Firmware v8 needs the Spectrum app: install it from Apps in UV Studio");
