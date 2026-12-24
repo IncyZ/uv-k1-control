@@ -8,5 +8,6 @@
 - Controls beside the spectrum for steps, bandwidth, mode, squelch and jump, and arrows to move along the band
 - FM radio panel with a station list
 - Lockouts for dead carriers
+- What each frequency is for in the UK
 - Station names from your own CSV or Excel files, nearest first
 - Settings saved to a file and loaded again

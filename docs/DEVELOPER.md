@@ -23,6 +23,7 @@ Keep to that rule in anything you add.
 | `bands.js`, `move.js` | Favourites; arrows and controls around the graph |
 | `fm.js`, `fm-stations.js` | The FM panel, and the list it starts with |
 | `stations.js`, `my-stations.js`, `names.js` | Station names: the list in use, loading files, matching a frequency |
+| `uk-plan.js` | What frequencies are for in the UK. Edit its tables for another country |
 | `lockout.js` | Skipping dead carriers |
 | `settings.js` | Save to file, Load from file |
 | `start.js` | Runs last |

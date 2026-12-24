@@ -19,7 +19,7 @@ Click a button for a band, a squelch level or an FM station, and the page presse
 - Has buttons for things that take several key presses: single VFO, dual watch, scan, backlight and more.
 - Works the FM radio, with a list of named stations.
 - Locks out dead carriers, for 10 minutes or for good.
-- Shows who is on a frequency, from a list you load yourself.
+- Says what a frequency is for in the UK, and who is on it, from a list you load yourself.
 - Saves your settings to a file and loads them again.
 
 ## What you need
@@ -43,7 +43,7 @@ There is nothing to install. You can also download this project, unzip it and op
 - **This is an early version.** It has been used on real UV-K1 radios with v7.0.0 Service, on Windows. Other versions, the 2-pin cable, Mac and Linux are untested. In v8 the spectrum is an app you install on the radio first.
 - **It changes your radio's settings**, because it presses its keys, just as you would. It never writes firmware or calibration.
 - **Your data stays with you.** The page sends nothing anywhere. Favourites, stations and your location are kept in your browser.
-- **It is set up for the UK**: the band buttons, the FM range and the guesses at FM station names.
+- **It is set up for the UK**: the band buttons, the FM range the guesses at FM station names, and what each frequency is for.
 - **Check what you may listen to.** The rules differ by country. See [Listening and the law](https://incyz.github.io/uv-k1-control/help.html#law).
 
 ## Suggestions and problems

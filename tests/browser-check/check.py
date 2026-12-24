@@ -206,7 +206,7 @@ try:
         ev("fakeRadio.skipped.clear()"); signal("119.05000", 1, 1); report("skipped again by itself after a retune", .3)
         ev("lockouts[0].until = Date.now(); 0"); report("time up", 4); print("  names:", names())
         mouse("$('clearLockouts')"); report("clear all", 4)
-        signal(None, 1); signal("119.05000", 1); shot("n_air.png"); signal("145.70000", 0); shot("n_ham.png")
+        signal(None, 1); signal("119.05000", 1); shot("n_air.png"); signal("145.70000", 0); shot("n_ham.png"); signal("144.95000", 0); call("Emulation.setDeviceMetricsOverride", width=3440, height=1270, deviceScaleFactor=1, mobile=False); time.sleep(.4); ev("fakeRadio.show()"); time.sleep(.2); shot("n_use.png"); call("Emulation.setDeviceMetricsOverride", width=1300, height=1080, deviceScaleFactor=1, mobile=False); signal("145.70000", 0)
         for w, h in ((3440, 1270), (1920, 950), (1300, 1080)):
             call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False); time.sleep(.3); ev("scrollTo(0, 0); fakeRadio.show()"); time.sleep(.2)
             print(f"  layout {w}x{h}: screen, names bottom, page", ev("[...['screen', 'names'].map(i => { const r = $(i).getBoundingClientRect(); return [r.width, r.height, r.bottom].map(Math.round) }), document.documentElement.scrollHeight]")); shot(f"wide_{w}.png")

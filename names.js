@@ -116,8 +116,10 @@ function showNames() {
   $("namesTitle").textContent = heard.now ? `Listening to ${mhz} MHz`
     : `Last heard: ${mhz} MHz at ${heard.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   $("namesTitle").classList.toggle("on", heard.now);
-  const { stations } = heard;
-  $("namesList").replaceChildren(...stations.slice(0, NAMES_SHOWN).map(station => {
+  const { stations } = heard, use = ukUse(heard.units, heard.step);
+  // With nobody listed, what the frequency is for takes the place of a name.
+  const rows = stations.length || !use ? stations.slice(0, NAMES_SHOWN) : [{ name: use.name, fullName: "What this frequency is for in the UK", use }];
+  $("namesList").replaceChildren(...rows.map(station => {
     const item = document.createElement("li");
     const name = document.createElement("span");
     name.className = "name";
@@ -125,6 +127,11 @@ function showNames() {
     name.title = station.fullName;
     const detail = document.createElement("span");
     detail.className = "detail";
+    if (station.use) {
+      detail.textContent = station.use.detail;
+      item.append(name, detail);
+      return item;
+    }
     // Only worth saying when the list's frequency isn't the one shown.
     const listed = station.off > 50 ? `listed on ${(station.units / 1e5).toFixed(4)}` : "";
     detail.textContent = [sitesDetail(station), listed].filter(Boolean).join(" · ");
@@ -133,5 +140,5 @@ function showNames() {
   }));
   const more = stations.length - NAMES_SHOWN;
   $("namesNote").textContent = !stations.length ? (STATIONS.length ? "Nobody in your lists on this frequency." : "No list of station names is loaded.")
-    : more > 0 ? `and ${more} more` : "";
+    : [more > 0 ? `and ${more} more` : "", use && `UK use: ${use.name}`].filter(Boolean).join(" · ");
 }
