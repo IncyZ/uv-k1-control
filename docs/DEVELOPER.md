@@ -15,6 +15,7 @@ Keep to that rule in anything you add.
 | `link.js` | `RadioLink`: port, keepalive, key queue, reconnecting |
 | `fonts.js`, `text.js` | The firmware's characters; finding text on the screen |
 | `spectrum.js`, `menu.js`, `paint.js` | Reading and drawing the spectrum, the menus and the whole screen |
+| `signal.js` | The signal meter on the spectrum screen |
 | `screen.js` | Which screen is open, and what its labels say |
 | `tune.js` | `Tuner`: opens the spectrum and sets it up |
 | `app.js` | The page: canvas, keypad, shortcuts |

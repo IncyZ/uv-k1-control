@@ -34,6 +34,8 @@ let wasConnected = null;
 
 // ---- Screen ----
 
+const receiving = () => link.connected && !!link.frame && !!(link.frame.flags & FLAG.GREEN);
+
 function draw() {
   drawQueued = false;
   // Whole device pixels only, slightly taller than wide like the real display.
@@ -44,7 +46,7 @@ function draw() {
   const unitX = Math.max(1, Math.floor(Math.min(roomX / WIDTH, roomY * 6 / (HEIGHT * 7))));
   const unitY = Math.max(1, Math.round(unitX * 7 / 6));
   const canvas = $("screen");
-  paint(canvas, link.frame ? link.frame.screen : new Uint8Array(SCREEN_BYTES), unitX, unitY, fmLabel());
+  paint(canvas, link.frame ? link.frame.screen : new Uint8Array(SCREEN_BYTES), unitX, unitY, fmLabel(), receiving());
   canvas.style.width = `${canvas.width / dpr}px`;
   canvas.style.height = `${canvas.height / dpr}px`;
   const width = canvas.width / dpr + 2 * FRAME;
@@ -82,7 +84,7 @@ function update() {
 function saveScreenshot() {
   if (!link.frame) return;
   const canvas = document.createElement("canvas");
-  paint(canvas, link.frame.screen, 6, 7, fmLabel());
+  paint(canvas, link.frame.screen, 6, 7, fmLabel(), receiving());
   canvas.toBlob(blob => download(blob, `uvk1-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.png`));
 }
 

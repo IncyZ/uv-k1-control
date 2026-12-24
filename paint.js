@@ -246,8 +246,8 @@ function settleBattery(shape) {
   return { ...shape, level, percent: shape.room ? level : null, about: !known };
 }
 
-// `extra`: runs of text to add to what the radio shows.
-function paint(canvas, screen, unitX, unitY, extra = []) {
+// `extra`: runs of text to add to what the radio shows. receiving: the green light is on.
+function paint(canvas, screen, unitX, unitY, extra = [], receiving = false) {
   canvas.width = WIDTH * unitX;
   canvas.height = HEIGHT * unitY;
   const ctx = canvas.getContext("2d");
@@ -259,6 +259,7 @@ function paint(canvas, screen, unitX, unitY, extra = []) {
     for (let y = 1; y < HEIGHT; y++) ctx.fillRect(0, y * unitY, canvas.width, 1);
   }
   const { runs, pixels, shapes } = findShapes(findText(screen));
+  addSignalMeter({ runs, shapes }, receiving);
   ctx.fillStyle = INK;
   for (let y = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++) {

@@ -202,7 +202,7 @@ class FakeRadio {
 
   status(screen) {
     const { put, tiny } = fakePen(screen);
-    if (!this.auto) tiny(`M -124/${this.noLine ? "--" : this.level}`, 0, 1);
+    if (!this.auto) tiny(`M ${(this.listening && this.signal.dbm) || -124}/${this.noLine ? "--" : this.level}`, 0, 1);
     else tiny(`A:${["WEAK", "NORM", "STRG"][this.sense]} >`, 0, 1);
     return screen;
   }

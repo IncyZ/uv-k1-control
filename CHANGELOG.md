@@ -6,6 +6,7 @@
 - Keypad, keyboard shortcuts and 16 quick buttons
 - 9 band presets for the UK, and your own favourite bands
 - Controls beside the spectrum for steps, bandwidth, mode, squelch and jump, and arrows to move along the band
+- Signal meter on the spectrum screen
 - FM radio panel with a station list
 - Lockouts for dead carriers
 - What each frequency is for in the UK
