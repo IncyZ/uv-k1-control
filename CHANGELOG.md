@@ -1,5 +1,9 @@
 # Changes
 
+## 0.3.1 (25 December 2026)
+
+- Message decoder: a repeated message is shown once, with a count and the last time
+
 ## 0.3.0 (25 December 2026)
 
 - With Computer sound on, a favourite band plays sound at once, and has its own squelch for the live spectrum

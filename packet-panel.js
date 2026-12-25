@@ -4,13 +4,14 @@
 
 const PACKET_STORE = "uvk1-packet", PACKET_OPEN_STORE = "uvk1-packet-open";
 const PACKETS_KEPT = 300;
+const REPEAT_MS = 10 * 60000;  // the same message again within this is one line with a count: an aircraft repeats it until the ground answers
 const BURST_DB = 10;        // above the noise, for a signal
 const BURST_END_MS = 700;   // the level comes 5 times a second, and a packet is read only once it has ended
 const KEPT_S = 60;          // of sound, for the file
 
 let packets = null;         // what is running: { decoder, aircraft, rate, noise, level, bursts, read, burst, before, kept }
 let packetsStarting = false;
-let packetLines = [];       // [{ at, units, ...packet }], oldest first
+let packetLines = [];       // [{ at, last, count, key, units, item, ...packet }], oldest first
 
 // What the places in the list are for, in words for somebody new to radio.
 const AIRCRAFT_ABOUT = "Airliners and their airlines send each other short written messages: take-off and landing times, weather, gates. On air each is a rasp of under a second.";
@@ -73,10 +74,20 @@ function packetWords(p) {
   };
 }
 
+const packetHead = l => [packetTime(l.at), `${soundMhz(l.units)} MHz`, packetWords(l).head, l.count > 1 && `×${l.count}, last ${packetTime(l.last)}`].filter(Boolean).join(" · ");
+
 function addPacket(packet) {
-  const line = { ...packet, at: new Date(), units: sound.units }, item = document.createElement("li"), head = document.createElement("small"), text = document.createElement("span"), words = packetWords(packet);
+  if (packets) packets.read++;
+  const now = new Date(), key = JSON.stringify([sound.units, packet]), before = packetLines.findLast(l => l.key === key);
+  if (before && now - before.last < REPEAT_MS) {
+    Object.assign(before, { last: now, count: before.count + 1 });
+    before.item.querySelector("small").textContent = packetHead(before);
+    return showPackets();
+  }
+  const item = document.createElement("li"), head = document.createElement("small"), text = document.createElement("span"), words = packetWords(packet);
+  const line = { ...packet, at: now, last: now, count: 1, key, units: sound.units, item };
   packetLines.push(line);
-  head.textContent = [packetTime(line.at), `${soundMhz(line.units)} MHz`, words.head].filter(Boolean).join(" · ");
+  head.textContent = packetHead(line);
   text.textContent = [words.who, words.text].filter(Boolean).join("\n");
   item.title = words.about;
   item.append(head, text);
@@ -84,7 +95,6 @@ function addPacket(packet) {
   list.append(item);
   while (packetLines.length > PACKETS_KEPT) { packetLines.shift(); list.firstChild.remove(); }
   if (atEnd) list.scrollTop = list.scrollHeight;
-  if (packets) packets.read++;
   showPackets();
 }
 
@@ -230,7 +240,8 @@ $("packetClear").addEventListener("click", event => {
 });
 $("packetSave").addEventListener("click", event => {
   event.currentTarget.blur();
-  const lines = packetLines.map(l => l.aircraft ? `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ACARS ${l.label}  ${packetWords(l).head}  ${packetWords(l).who}${l.text ? `\r\n    ${packetWords(l).text.replace(/\n/g, "\r\n    ")}` : ""}` : `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ${l.baud} baud  ${l.from} > ${[l.to, ...l.via].join(",")}  ${l.kind}${l.text ? `\r\n    ${l.text.replace(/\n/g, "\r\n    ")}` : ""}`);
+  const times = l => l.count > 1 ? `  ×${l.count}, last ${packetTime(l.last)}` : "";
+  const lines = packetLines.map(l => l.aircraft ? `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ACARS ${l.label}  ${packetWords(l).head}  ${packetWords(l).who}${times(l)}${l.text ? `\r\n    ${packetWords(l).text.replace(/\n/g, "\r\n    ")}` : ""}` : `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ${l.baud} baud  ${l.from} > ${[l.to, ...l.via].join(",")}  ${l.kind}${times(l)}${l.text ? `\r\n    ${l.text.replace(/\n/g, "\r\n    ")}` : ""}`);
   download(new Blob([lines.join("\r\n")], { type: "text/plain" }), packetFile("txt"));
 });
 $("packetSound").addEventListener("click", event => {
