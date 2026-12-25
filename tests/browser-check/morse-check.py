@@ -86,7 +86,8 @@ try:
         fake = (pathlib.Path(__file__).resolve().parents[1] / "fake-kscope.js").read_text(encoding="utf-8")
         call("Page.enable")
         call("Page.addScriptToEvaluateOnNewDocument", source=fake + """; globalThis.fakePort = new FakeKscopePort({ program: 'kscope', level: -121 });
-          Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [fakePort], requestPort: async () => fakePort } });""")
+          Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [fakePort], requestPort: async () => fakePort } });
+          { let version, sets = 0; Object.defineProperty(globalThis, "pageVersion", { get: () => version, set: v => { version = sets++ ? v : v - 1; } }); }""")  # the page starts as an older version
         call("Page.reload"); time.sleep(1); wait_for("document.readyState === 'complete' && typeof startPackets === 'function' && link.app")
         def show(name): print(f"{name}:", ev("JSON.stringify([$('packetStart').textContent, $('packetStatus').textContent, [...document.querySelectorAll('#packetText li')].map(l => l.innerText.replace(/^[\\d:]+/, 'time')), sound.on, $('soundRaw').checked, $('soundMode').value, fakePort.config])"), flush=True)
         # One burst: its sound and its level, then noise again.
@@ -103,7 +104,8 @@ try:
         ev("$('packetClear').click(); $('packetWhere').value = '131.725'; $('packetWhere').dispatchEvent(new Event('change'))"); time.sleep(1); ev("void (fakePort.wave = new Float32Array(38400 * 60))"); time.sleep(1); print("  radio on:", ev("[fakePort.units, fakePort.receiver, fakePort.rate].join()"))
         acars = "acarsSound(acarsMessage({ registration: '%s', label: '%s', block: '%s', text: '%s' }), fakePort.rate, { noise: .02 })"
         burst(acars % ("G-TEST", "5U", "1", "M01AXY0123WEATHER PLEASE")); show("from an aircraft"); burst(acars % ("G-TEST", "RA", "A", "GATE 12\\rTHEN 14")); show("from the ground")
-        burst(acars % ("G-TEST", "5U", "1", "M02AXY0123WEATHER PLEASE")); show("the first again"); ev("packetLines[0].last = new Date(packetLines[0].last - 11 * 60000)"); burst(acars % ("G-TEST", "5U", "1", "M01AXY0123WEATHER PLEASE")); show("and much later"); picture()
+        burst(acars % ("G-TEST", "5U", "1", "M02AXY0123WEATHER PLEASE")); show("the first again"); ev("packetLines[0].last = new Date(packetLines[0].last - 11 * 60000)"); burst(acars % ("G-TEST", "5U", "1", "M01AXY0123WEATHER PLEASE")); show("and much later")
+        burst(acars % ("G-TEST", "B9", "1", "M03AXY0123046EGLLA")); burst(acars % ("G-TEST", "1P", "1", "M04AXY0123120000,N 50.500,W  1.000,34008,281,")); show("in plain words"); ev("$('packetText').scrollTop = 1e6"); picture()
         ev("$('packetSave').click(); saved.length = 0; download = blob => blob.text().then(t => saved.push(t)); $('packetSave').click()"); time.sleep(.3); print("  file:", ev("JSON.stringify(saved[0].replace(/^.*?  /gm, ''))"), "| hover:", ev("document.querySelector('#packetText li').title")); print("  about:", ev("$('packetAbout').textContent"))
         ev("$('soundMhz').value = '144.95'; tryListen()"); time.sleep(1.5); print("  by hand to 144.95:", ev("[$('soundMode').value, $('soundRaw').checked, packets.aircraft].join()"))
         ev("$('packetStart').click()"); time.sleep(.6); show("stopped"); ev("$('packetClear').click()"); show("cleared")
@@ -111,9 +113,11 @@ try:
         # The button beside Hold, from the sweep.
         button = lambda name: print(f"  button, {name}:", ev("[$('readHere').hidden, $('readHere').textContent, $('readHere').disabled, $('packet').open, $('packetWhere').value, $('packetStatus').textContent, live.staying].join(' | ')"), flush=True)
         ev("$('packet').open = false; live.start(bandAround(13140000)); fakePort.signals = { 13140000: -80 }"); wait_for("live.phase === 'run' && heard?.units === 13140000", 15); button("on a voice channel")
-        ev("fakePort.signals = { 13172500: -80 }"); wait_for("heard?.units === 13172500", 12); time.sleep(.5); button("on ACARS"); picture()
+        ev("fakePort.signals = { 13172500: -80 }"); wait_for("heard?.units === 13172500", 12); time.sleep(.5); button("on ACARS")
         ev("$('readHere').click(); fakePort.signals = {}"); time.sleep(8); button("8 s later"); burst(acars % ("G-TEST", "5U", "1", "M01AXY0123WEATHER PLEASE")); print("  read:", ev("$('packetText').innerText.replace(/\\n/g, ' / ')")); ev("$('readHere').click()"); time.sleep(1); button("stopped")
         ev("$('packetStart').click()"); time.sleep(1); ev("fakePort.program = 'screen'; fakePort.reset()"); wait_for("link.connected"); time.sleep(.5); show("EXIT on the radio")
+        note = lambda name: print(f"new version, {name}:", ev("[$('newVersion').hidden, $('newVersion').textContent, document.querySelectorAll('#packetText li').length, packetLines.map(l => l.at instanceof Date && l.count).join('/')].join(' | ')"))
+        note("not looked yet"); ev("lookForVersion()"); time.sleep(.7); note("found"); picture(); ev("$('newVersion').click()"); time.sleep(1.5); wait_for("document.readyState === 'complete' && typeof startPackets === 'function'"); note("after a click")
     if mode == "log":
         fake = (pathlib.Path(__file__).resolve().parents[1] / "fake-kscope.js").read_text(encoding="utf-8")
         call("Page.enable")

@@ -5,6 +5,7 @@
 <pre id="out"></pre>
 <script src="../kscope.js"></script>
 <script src="../acars.js"></script>
+<script src="../acars-words.js"></script>
 <script>
 "use strict";
 let failed = 0;
@@ -54,5 +55,32 @@ check("two wrong bits are put right", hear(19200, { damage: [130, 180] }), [10, 
   decoder.feed(new Float32Array(19200 * 2));
   check("a damaged one: noticed, not shown", [messages, decoder.marks[0] - marks], [0, 1]);
 }
+
+// ---- In plain words. Made-up messages, put together bit by bit. ----
+const bitsOf = pairs => pairs.map(([value, count]) => (value < 0 ? value + 2 ** count : value).toString(2).padStart(count, "0")).join("");
+function sealed(imi, pairs) {
+  const bits = bitsOf(pairs), bytes = bits.padEnd(Math.ceil(bits.length / 8) * 8, "0").match(/.{8}/g).map(b => parseInt(b, 2)), name = ".G-TEST";
+  const hex = v => v.toString(16).toUpperCase();
+  return `/TESTADR.${imi}${name}${bytes.map(b => hex(b).padStart(2, "0")).join("")}${hex(messageSum([...[...imi + name].map(c => c.charCodeAt(0)), ...bytes])).padStart(4, "0")}`;
+}
+const words = (text, label = "H1") => acarsWords({ text, label, fromAircraft: true });
+const place = (lat, long, height) => [[Math.round(lat * 2 ** 20 / 180), 21], [Math.round(long * 2 ** 20 / 180), 21], [height / 4, 16]];
+const report = sealed("ADS", [[7, 8], ...place(50.5, -1.88, 30000), [0, 22], [13, 8], ...place(50.72, -1.88, 20000), [300, 14], ...place(51.5, -0.13, 8000), [0, 6], [14, 8], [0, 1], [512, 12], [900, 13], [-100, 12], [0, 2]]);
+check("position report", words(report), ["Is 15 miles south of Bournemouth, at 30,000 ft", "Next point: over Bournemouth, at 20,000 ft, in 5 min", "Then: over London", "Heading north-east, 450 knots over the ground, descending 1,600 ft a minute"]);
+check("one wrong character: not explained", words(report.replace("0", "1")), []);
+const header = more => [[more, 1], [1, 1], [1, 1], [1, 6], [2, 6], [14, 5], [9, 6], [40, 6]], letters = text => [...text].map(c => [c.charCodeAt(0), 7]);
+check("controllers: roger", words(sealed("AT1", [...header(0), [3, 8]])), ["Roger, understood"]);
+check("controllers: climb, because of weather", words(sealed("AT1", [...header(1), [9, 8], [6, 3], [350 - 30, 10], [0, 2], [65, 8]])), ["Asks to climb to 35,000 ft", "because of weather"]);
+check("controllers: direct to, and free text", [words(sealed("AT1", [...header(0), [22, 8], [0, 3], [4, 3], ...letters("TESTA")])), words(sealed("AT1", [...header(0), [67, 8], [4, 8], ...letters("HELLO")]))], [["Asks to fly direct to TESTA"], ["“HELLO”"]]);
+check("controllers: a part it can't read", words(sealed("AT1", [...header(0), [62, 8], [1, 8]])), ["Reports an error…"]);
+check("log on", words("/EISN.AFN/FMHTST12V,.G-TEST,400000,120000/FPON51270W002354,1/FCOADS,010000", "B0"), ["Logs on to the controllers at Shannon, as TST12V", "Is over Bristol"]);
+check("ocean", [words("/TESTADR.OC1/RCL 040\nTST267-POINT/1537 M081F320\n-RMK/NONE0000", "B1"), words("/TESTADR.CLA 1200 261225 EGGX CLRNCE 1\nTST1 CLRD TO KJFK VIA POINT\nFM POINT/1430 MNTN F340 M084", "B2")],
+  [["Asks to cross the ocean: from POINT at 15:37 UTC, at 32,000 ft and Mach 0.81"], ["May cross the ocean to New York JFK", "From POINT at 14:30 UTC, at 34,000 ft and Mach 0.84"]]);
+check("ocean, another airline's way", [words("/EGGX.RCL 046\nTST22B -POINT/1531 M084F390\n-RMK/MAX FL400", "B1"), words("CLRD TO KBWI VIA POINT\nNAT B\nFM POINT/1531 MNTN F390 M084", "B2")[0]], [["Asks to cross the ocean: from POINT at 15:31 UTC, at 39,000 ft and Mach 0.84"], "May cross the ocean to Baltimore, on track B of the day"]);
+check("position, another airline's way", words("FST01EGLLKBWIN515000W0001300195 514", "15"), ["Is over London", "Flying from London Heathrow to Baltimore"]);
+check("others", [words("046EGLLA", "B9"), words("0EV131836VS", "SA"), words("#M1BPOSN50220W001528,AAA,141129,320,BBB,143128,CCC,M47,25158,1"), words("#M1BPRG/TS141545,251226/DTKBWI,33L,171,220558,0000"), words("ETA 1200 GATE B32 PLEASE")],
+  [["Asks for the arrival weather and runway information (ATIS) of London Heathrow"], ["Connected by VHF radio at 13:18 UTC", "Working now: VHF radio, satellite"], ["Is 24 miles south of Bournemouth, at 32,000 ft", "Next point: BBB at 14:31 UTC"], ["Expects to land at Baltimore, runway 33L, at 22:05 UTC"], ["Gate B32"]]);
+check("route", [words("X EGKKMMUN605"), words("EGLL/KJFK"), words("ABCDEFGH"), words("EGLLKJFKX")], [["Flying from London Gatwick to Cancun"], ["Flying from London Heathrow to New York JFK"], [], []]);
+check("nothing to explain", [words("GE"), words(""), words("TEST 123")], [[], [], []]);
 out.textContent += `\n${failed ? `${failed} FAILED` : "All passed"}`;
 </script>

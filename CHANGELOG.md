@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.0 (25 December 2026)
+
+- Message decoder: explains many aircraft messages in plain words: position and height, talk with controllers, log-ons, ocean clearances, airport information requests, expected landing
+- A button at the top says when a newer version of the page is ready
+- The Message decoder's list stays when the page is refreshed
+
 ## 0.3.1 (25 December 2026)
 
 - Message decoder: a repeated message is shown once, with a count and the last time

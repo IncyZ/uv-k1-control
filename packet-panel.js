@@ -1,8 +1,8 @@
 // The Message decoder panel: reads aircraft messages (ACARS) and packet radio from the radio's sound over USB-C.
-// The decoders are in acars.js and packet.js, the sound in radio-sound.js. On the airband it reads the first, anywhere else the second.
+// The decoders are in acars.js (acars-words.js explains its messages) and packet.js, the sound in radio-sound.js. On the airband it reads the first, anywhere else the second.
 "use strict";
 
-const PACKET_STORE = "uvk1-packet", PACKET_OPEN_STORE = "uvk1-packet-open";
+const PACKET_STORE = "uvk1-packet", PACKET_OPEN_STORE = "uvk1-packet-open", LINES_STORE = "uvk1-packet-lines";
 const PACKETS_KEPT = 300;
 const REPEAT_MS = 10 * 60000;  // the same message again within this is one line with a count: an aircraft repeats it until the ground answers
 const BURST_DB = 10;        // above the noise, for a signal
@@ -58,18 +58,18 @@ function readHere() {
   startPackets();
 }
 
-// { head: beside the time, who, text, about: for hovering }
+// { head: beside the time, who, plain: lines in plain words, text, about: for hovering }
 function packetWords(p) {
   if (p.aircraft) {
     const who = p.from || "all aircraft";
     return {
-      head: p.fromAircraft ? "From an aircraft" : "From the ground", who: [p.fromAircraft ? p.from : `To ${who}`, p.flight && `flight ${p.flight}`, p.kind].filter(Boolean).join(" · "),
+      head: p.fromAircraft ? "From an aircraft" : "From the ground", who: [p.fromAircraft ? p.from : `To ${who}`, p.flight && `flight ${p.flight}`, p.kind].filter(Boolean).join(" · "), plain: acarsWords(p),
       text: p.text + (p.more ? " (continues)" : ""),
       about: `${p.fromAircraft ? `Sent by the aircraft with registration ${p.from}${p.flight ? `, flying as ${p.flight}` : ""}` : `Sent from the ground to ${p.from ? `the aircraft with registration ${p.from}` : who}`}. Message code ${p.label}: ${p.kind}`,
     };
   }
   return {
-    head: [p.baud === 9600 ? "9600" : "", p.kind === "Message" ? "" : p.kind].filter(Boolean).join(" · "), who: `${p.from} → ${[p.to, ...p.via].join(", ")}`, text: p.text,
+    head: [p.baud === 9600 ? "9600" : "", p.kind === "Message" ? "" : p.kind].filter(Boolean).join(" · "), who: `${p.from} → ${[p.to, ...p.via].join(", ")}`, plain: [], text: p.text,
     about: `Sent by the amateur station ${p.from} to ${p.to}${p.via.length ? `, by way of ${p.via.join(", ")}. A * marks a station that has repeated it` : ""}`,
   };
 }
@@ -84,13 +84,26 @@ function addPacket(packet) {
     before.item.querySelector("small").textContent = packetHead(before);
     return showPackets();
   }
-  const item = document.createElement("li"), head = document.createElement("small"), text = document.createElement("span"), words = packetWords(packet);
-  const line = { ...packet, at: now, last: now, count: 1, key, units: sound.units, item };
+  addLine({ ...packet, at: now, last: now, count: 1, key, units: sound.units });
+}
+
+function addLine(line) {
+  const item = document.createElement("li"), head = document.createElement("small"), text = document.createElement("span"), words = packetWords(line);
+  line.item = item;
   packetLines.push(line);
   head.textContent = packetHead(line);
-  text.textContent = [words.who, words.text].filter(Boolean).join("\n");
+  // As it was sent below its explanation, in small print.
+  text.textContent = [words.who, ...(words.plain.length ? [] : [words.text])].filter(Boolean).join("\n");
   item.title = words.about;
   item.append(head, text);
+  if (words.plain.length) {
+    const plain = document.createElement("span"), raw = document.createElement("small");
+    plain.className = "plain";
+    plain.textContent = words.plain.join("\n");
+    raw.className = "raw";
+    raw.textContent = words.text;
+    item.append(plain, raw);
+  }
   const list = $("packetText"), atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 30;
   list.append(item);
   while (packetLines.length > PACKETS_KEPT) { packetLines.shift(); list.firstChild.remove(); }
@@ -241,7 +254,7 @@ $("packetClear").addEventListener("click", event => {
 $("packetSave").addEventListener("click", event => {
   event.currentTarget.blur();
   const times = l => l.count > 1 ? `  ×${l.count}, last ${packetTime(l.last)}` : "";
-  const lines = packetLines.map(l => l.aircraft ? `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ACARS ${l.label}  ${packetWords(l).head}  ${packetWords(l).who}${times(l)}${l.text ? `\r\n    ${packetWords(l).text.replace(/\n/g, "\r\n    ")}` : ""}` : `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ${l.baud} baud  ${l.from} > ${[l.to, ...l.via].join(",")}  ${l.kind}${times(l)}${l.text ? `\r\n    ${l.text.replace(/\n/g, "\r\n    ")}` : ""}`);
+  const lines = packetLines.map(l => l.aircraft ? `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ACARS ${l.label}  ${packetWords(l).head}  ${packetWords(l).who}${times(l)}${packetWords(l).plain.map(w => `\r\n    = ${w}`).join("")}${l.text ? `\r\n    ${packetWords(l).text.replace(/\n/g, "\r\n    ")}` : ""}` : `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ${l.baud} baud  ${l.from} > ${[l.to, ...l.via].join(",")}  ${l.kind}${times(l)}${l.text ? `\r\n    ${l.text.replace(/\n/g, "\r\n    ")}` : ""}`);
   download(new Blob([lines.join("\r\n")], { type: "text/plain" }), packetFile("txt"));
 });
 $("packetSound").addEventListener("click", event => {
@@ -255,4 +268,11 @@ $("packetSound").addEventListener("click", event => {
 $("packet").open = localStorage.getItem(PACKET_OPEN_STORE) === "1";
 $("packet").addEventListener("toggle", () => localStorage.setItem(PACKET_OPEN_STORE, $("packet").open ? "1" : "0"));
 showAbout();
+// The list stays when the page is refreshed, in this tab.
+addEventListener("pagehide", () => {
+  try { sessionStorage.setItem(LINES_STORE, JSON.stringify(packetLines.map(({ item, ...line }) => line))); } catch {}  // no room: then it doesn't
+});
+try {
+  for (const line of JSON.parse(sessionStorage.getItem(LINES_STORE)) ?? []) addLine({ ...line, at: new Date(line.at), last: new Date(line.last) });
+} catch { packetLines = []; $("packetText").replaceChildren(); }
 showPackets();

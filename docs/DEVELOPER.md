@@ -19,6 +19,8 @@ Keep to that rule in anything you add.
 | `morse.js`, `morse-panel.js` | Morse from sound: the decoder, without the page; and its panel |
 | `log.js` | The activity log: `CallJoiner` makes calls of what is heard, IndexedDB keeps them with their sound |
 | `acars.js`, `packet.js` | Aircraft messages (ACARS) and packet radio (AX.25) from sound: the decoders, without the page |
+| `new-version.js`, `version.js` | The button that says a newer version is ready. The second file holds the version's number |
+| `acars-words.js` | Aircraft messages in plain words. Only for formats that fit exactly, with a right check sum where they have one |
 | `packet-panel.js` | The Message decoder panel: `acars.js` on the airband, `packet.js` elsewhere |
 | `fonts.js`, `text.js` | The firmware's characters; finding text on the screen |
 | `spectrum.js`, `menu.js`, `paint.js` | Reading and drawing the spectrum, the menus and the whole screen |
@@ -98,7 +100,7 @@ Built from the firmware's source: v7.0.0 has the spectrum built in (`App/app/spe
 
 `tests/morse-test.html` tests the Morse decoder with made-up signals, and `tests/browser-check/morse-check.py` its panel (`panel` and `input`).
 
-`tests/packet-test.html` and `tests/acars-test.html` test the message decoders with made-up signals, and `morse-check.py OUTPUT_FOLDER packet` its panel.
+`tests/packet-test.html` and `tests/acars-test.html` test the message decoders and explanations with made-up signals, and `morse-check.py OUTPUT_FOLDER packet` its panel.
 
 `tests/fake-radio.js` and `tests/fake-fm.js` follow the firmware's key handling, and can lose keys or delay them. `tests/screens.js` has screens captured from a real radio.
 

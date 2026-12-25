@@ -3,6 +3,7 @@
 [hidden] { display: none !important; }
 html { scrollbar-gutter: stable; }  /* or the screen could change size as the scroll bar comes and goes */
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px "Segoe UI", system-ui, sans-serif; }
+#newVersion { background: #b45309; color: #fff; font-weight: 600; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 20px; background: var(--panel); }
 h1 { font-size: 18px; margin: 0; }
 .space { flex: 1; }
@@ -258,6 +259,9 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #packetText li { overflow-wrap: anywhere; }
 #packetText span { white-space: pre-line; }
 #packetText small { margin: 0; color: var(--dim); }
+#packetText .plain { display: block; color: #9fd0ff; }
+#packetText .raw { max-height: 48px; overflow: hidden; white-space: pre-line; font: 11px Consolas, monospace; opacity: .7; }
+#packetText .raw:hover { max-height: none; }
 #packetButtons button { font-size: 13px; padding: 8px 10px; }
 #morseText li, #packetText li { padding: 3px 0; }
 #morseText span { font: 600 16px Consolas, monospace; overflow-wrap: anywhere; }
