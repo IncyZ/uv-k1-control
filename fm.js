@@ -3,7 +3,7 @@
 // a few ways, noted below. Frequencies are in units of 0.1 MHz, as in the radio: 955 is 95.5 MHz.
 "use strict";
 
-const FM_STORE = "uvk1-fm-stations";  // [{ units, name }], in this browser
+const FM_OPEN_STORE = "uvk1-fm-open", FM_STORE = "uvk1-fm-stations";  // [{ units, name }], in this browser
 const FM_LOW = 760, FM_HIGH = 1080;
 const FM_BAND = [875, 1080];  // the right one of the radio's four for the UK
 const FM_CHECK_MS = 100;
@@ -305,6 +305,8 @@ function showFm() {
   $("fmMhz").textContent = !fmShown ? (fmPaused ? "Paused" : "Off") : units ? `${fmMhz(units)} MHz` : fmShown.typed ? "Typing…" : "–";
   const name = units && !fmShown.scan ? fmStation(units)?.name || fmGuess(units) : "";
   $("fmName").textContent = fmPaused ? "Signal on the main frequency" : fmShown?.scan ? "Looking for stations…" : name && !fmStation(units)?.name ? `${name} ?` : name;
+  $("fmState").textContent = [$("fmMhz").textContent, units ? name : ""].filter(Boolean).join(" · ");
+  $("fmState").classList.toggle("on", !!fmShown);
   for (const item of $("fmList").children) item.classList.toggle("on", !!units && !fmShown.scan && item.dataset.units === String(units));
   updateButtons();
   update();  // the name on the radio's screen
@@ -459,3 +461,6 @@ $("fmTune").addEventListener("submit", event => {
 });
 $("fmDetails").addEventListener("click", saveDetails);
 showFmList();
+
+$("fmOpen").open = localStorage.getItem(FM_OPEN_STORE) === "1";
+$("fmOpen").addEventListener("toggle", () => localStorage.setItem(FM_OPEN_STORE, $("fmOpen").open ? "1" : "0"));

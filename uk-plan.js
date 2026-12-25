@@ -6,7 +6,7 @@ const DATA = "Data, not voice", GATEWAY = ["Internet voice gateway", "Amateur. L
 
 // Single frequencies or channels: MHz, or [first, last, spacing in kHz]. Then the name and a detail.
 const UK_SPOTS = [
-  [121.5, "Aircraft emergency"], [131.525, "Aircraft text messages (ACARS)", DATA], [131.725, "Aircraft text messages (ACARS)", DATA], [243, "Military aircraft emergency"],
+  [121.5, "Aircraft emergency"], [131.525, "Aircraft text messages (ACARS)", DATA], [131.725, "Aircraft text messages (ACARS)", DATA], [131.825, "Aircraft text messages (ACARS)", DATA], [243, "Military aircraft emergency"],
   [156.525, "Marine channel 70, digital calling", DATA], [156.8, "Marine channel 16", "Distress, safety and calling"],
   [161.975, "Ship positions (AIS)", DATA], [162.025, "Ship positions (AIS)", DATA],
   [70.2, "4 m Morse and SSB calling"], [70.26, "4 m AM and FM calling"], [70.325, "4 m DX cluster", DATA],

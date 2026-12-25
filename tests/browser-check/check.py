@@ -113,6 +113,8 @@ try:
                 start = time.time(); time.sleep(.05)
                 while ev("tuner.busy") and time.time() - start < 20: time.sleep(.03)
                 took = time.time() - start; time.sleep(wait); print(f"  fm {took:.1f}s {what}: {state()}")
+            folded = lambda: ev("[$('fmOpen').open, $('fmBody').offsetHeight > 0, $('fmState').innerText].join(' | ')")
+            print("  closed at first:", folded()); mouse("document.querySelector('#fmOpen summary')"); print("  opened:", folded())
             step("off", None); print("  playing-only buttons off:", ev("[$('fmUp').disabled, $('fmAdd').disabled, $('fmNext').disabled]"))
             step("on", "$('fmPower')"); step("band", "$('fmBand')"); print("  firmware shown:", ev("$('firmware').textContent")); step("list, 105.6", "document.querySelector('[data-units=\"1056\"] .play')"); print("  on the screen:", ev("fmLabel().map(r => r.text).join()")); step("next", "$('fmNext')"); step("previous", "$('fmPrevious')")
             step("+0.1", "$('fmUp')"); step("add", "$('fmAdd')"); print("  naming:", ev("document.activeElement.tagName + ' ' + document.activeElement.value"))
@@ -128,6 +130,7 @@ try:
             while time.time() < end and not ev("$('fmStatus').textContent.includes('stations in the radio')"): time.sleep(.1)
             step("scan finished", None); step("scan asked, not confirmed", "$('fmScan')", 5.5); print("  button:", ev("$('fmScan').textContent"))
             step("remove 89.9", "document.querySelector('[data-units=\"899\"] .remove')"); 
+            mouse("document.querySelector('#fmOpen summary')"); print("  closed while it plays:", folded()); mouse("document.querySelector('#fmOpen summary')")
             step("off", "$('fmPower')")
             call("Page.navigate", url=ROOT + "index.html"); time.sleep(1); print("after a refresh:", ev("[$('fmCount').textContent, fmStation(1052)?.name, fmStation(1056)?.name, !fmStation(899)].join(' | ')"))
             call("Emulation.setDeviceMetricsOverride", width=390, height=1300, deviceScaleFactor=1, mobile=False); time.sleep(.5); ev("$('fm').scrollIntoView()"); time.sleep(.2)

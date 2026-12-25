@@ -82,7 +82,7 @@ const live = {
   margin: LIVE_MARGIN,
   fixed: null,       // the line in dBm when it doesn't follow the noise
   line: null,        // what the radio was last told
-  opening: false,    // KScope has just started, so the squelch still has to be set to OPENING_LINE
+  opening: null,     // { level } in dBm as the Signal meter reads: the manual squelch line to set once the noise is known
   sweptAt: null,     // when the last sweep ended, or this one was begun
   current: null,     // the frequency listened to in the band
   wanted: null,      // the same, if the user chose it: the radio then stays there
@@ -182,9 +182,9 @@ const live = {
     Object.assign(this, { offset, phase: "run", measuring: null });
     if (this.opening && this.sweep.noise !== null) {
       // Where there is more noise than that, automatic stays on: it would stop on everything.
-      const line = OPENING_LINE - offset;
+      const line = this.opening.level - offset;
       if (line >= this.lowest - 2) this.setFixed(line);
-      this.opening = false;
+      this.opening = null;
     }
     this.setLine(true);
   },
@@ -358,14 +358,24 @@ const live = {
 
   async openBand(band) {
     const { from, count, step, mode, listen } = band;
-    return `${band.name}: ${this.start({ first: Math.round(Number(from) * 1e5), count, step, mode, listen })}, squelch ${this.fixed === null ? "automatic" : "manual"}`;
+    const squelch = band.live ?? { auto: false, level: OPENING_LINE };
+    Object.assign(this, { fixed: null, opening: squelch.auto ? null : squelch });
+    if (squelch.auto) this.margin = between(squelch.margin, LIVE_MARGINS);
+    const range = this.start({ first: Math.round(Number(from) * 1e5), count, step, mode, listen });
+    // Sound at once: the frequency heard there last, or the middle.
+    const inBand = [...past.calls, ...activity.calls].map(call => this.sweep.place(call.units)).find(k => k >= 0 && k < count);
+    const units = this.sweep.units(inBand ?? count >> 1);
+    if (!kscopeTunes(units)) return `${band.name}: ${range}`;
+    this.visit(units);
+    return `${band.name}: ${soundMhz(units)} MHz for ${VISIT_MS / 1000} seconds, then the sweep`;
   },
 
   async readBand() {
     if (!this.band) throw new Error("There is no band to save yet");
     const { first, count, step, mode, listen } = this.band;
     if (!SPECTRUM_COUNTS.includes(count)) throw new Error("A favourite can have up to 128 steps, because the radio's own spectrum can't show more. Click − at the top left first");
-    return { from: (first / 1e5).toFixed(5).replace(/(\.\d+?)0+$/, "$1"), count, step, mode, listen, squelch: { auto: true, sense: "NORM" } };
+    return { from: (first / 1e5).toFixed(5).replace(/(\.\d+?)0+$/, "$1"), count, step, mode, listen, squelch: { auto: true, sense: "NORM" },
+      live: this.fixed !== null ? { auto: false, level: this.fixed + this.offset } : this.opening ? { auto: false, level: this.opening.level } : { auto: true, margin: this.margin } };
   },
 
   async move(next) {
@@ -420,7 +430,7 @@ const live = {
       return sound.squelch <= SQUELCH_OPEN ? "Squelch off" : `Squelch ${sound.squelch} dBm`;
     }
     this.needBand();
-    this.opening = false;
+    this.opening = null;
     if (this.fixed !== null) this.setFixed(this.fixed + by); else this.margin = between(this.margin + by, LIVE_MARGINS);
     this.setLine(true);
     this.remember();
@@ -470,14 +480,14 @@ const live = {
   // KScope has come or gone.
   changed() {
     this.skips.clear();
-    Object.assign(this, { opening: !!link.app, fixed: null });
+    Object.assign(this, { opening: link.app ? { level: OPENING_LINE } : null, fixed: null });
     if (!link.app) this.halt();
     $("screen").hidden = !!link.app;
     $("live").hidden = !link.app;
     for (const id of ["names", "controls", "moveUp", "moveDown"]) $(id).hidden = !link.app;
     if (link.app && heard) { heard.now = false; showNames(); }
     if (link.app) $("fm").before($("sound")); else $("fm").after($("sound"));
-    updateButtons();
+    showBands();
     update();
   },
 

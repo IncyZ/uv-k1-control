@@ -51,6 +51,9 @@ function findShapes({ runs, pixels, cursor, screen }) {
     runs = runs.map(run => run.x <= 1 && run.y >= 8 ? { ...run, align: "left" } : run);
   }
 
+  // The same for the names in the list of apps.
+  if (isAppList(screen)) runs = runs.map(run => run.y >= 16 && run.y < 56 && run.x > 20 && run.x < 30 ? { ...run, align: "left" } : run);
+
   const battery = findBattery(byte, runs);
   if (battery) {
     shapes.push(battery.shape);

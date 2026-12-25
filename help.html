@@ -42,7 +42,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li><a href="#names">Station names</a></li>
 <li><a href="#sound">Computer sound over USB-C</a></li>
 <li><a href="#morse">Morse decoder</a></li>
-<li><a href="#packet">Packet data</a></li>
+<li><a href="#packet">Message decoder</a></li>
 <li><a href="#log">Activity log</a></li>
 <li><a href="#file">Save and load your settings</a></li>
 <li><a href="#problems">When something doesn't work</a></li>
@@ -168,7 +168,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <h2 id="fm">FM radio</h2>
 <p>This works the radio's own FM broadcast receiver. The sound comes from the radio, so use its volume knob.</p>
 <ol>
-<li>Click <strong>Turn on</strong>.</li>
+<li>Click <strong>FM radio</strong> to open the section, then <strong>Turn on</strong>. Closed, it still shows the station that is playing.</li>
 <li>If the band button is orange, click it to set 87.5 to 108 MHz.</li>
 <li>Fill the list. <strong>Read from radio</strong> adds the stations already stored in it. <strong>Scan &amp; store</strong> makes the radio search the whole band first. That <strong>replaces the stations stored in the radio</strong>, so it asks for a second click.</li>
 </ol>
@@ -228,7 +228,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 </ol>
 <p><img src="docs/screenshot.png" alt="The live spectrum with its waterfall"></p>
 <p>Your favourite bands, the arrows, the buttons beside the screen, the lockouts and the FM stations all work with the live spectrum. The dashed line is the squelch: signals above it stop the sweep. The meter at the top shows how strong the signal is. <strong>A / M</strong> switches between a line that follows the noise and one that stays where you put it. The radio has one receiver for this, so the spectrum stands still while you listen. Below the graph is the waterfall: the last 3 minutes, with the newest at the top. The blue specks are noise, and each signal is a line, longer the longer someone talked. Its colour is its strength: blue is weak, then white, yellow and red. The frequency is written beside each one you heard. Where there are no specks, the radio was listening to a signal and not sweeping.</p>
-<p>It opens with manual squelch at −119 dBm, or automatic squelch if you have more noise than that. On the aircraft band it always opens with 128 steps of 8.33k, AM and 12.5k bandwidth. Your favourite bands keep their own settings.</p>
+<p>It opens with manual squelch at −119 dBm, or automatic squelch if you have more noise than that. On the aircraft band it always opens with 128 steps of 8.33k, AM and 12.5k bandwidth. Your favourite bands keep their own settings. That includes a squelch for the live spectrum: set it and click <strong>Save over</strong>. Until you do, a favourite opens at −119 dBm. A favourite plays one frequency for 5 seconds first, the last one heard there or the middle, and then sweeps silently until it finds a signal.</p>
 <p>The keypad stays: type six digits to listen to a frequency (or fewer, then <kbd>MENU</kbd>), ▲ and ▼ move the spectrum by the ± value at the bottom, or go one step along while you stay on a frequency, and <kbd>*</kbd> sweeps again. <strong>Spectrum</strong>, <strong>Scan</strong>, <strong>FM radio</strong> and the squelch buttons work on the live spectrum too. The other buttons need the radio's own screen, so they close KScope first.</p>
 <p><kbd>EXIT</kbd>, on the keypad, or <strong>Computer sound</strong> again, closes KScope and goes back to the spectrum you came from. That needs the KScope-PC from this page, version 1.0.1x. With the original, 1.0.1, press <strong>EXIT</strong> on the radio itself.</p>
 <ul>
@@ -268,14 +268,25 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li>Rules about listening to, recording and passing on what others say differ between countries. Check yours.</li>
 </ul>
 
-<h2 id="packet">Packet data</h2>
-<p>Reads packet radio: short bursts of data that amateur stations send each other, with their call signs. It needs the <a href="#sound">sound over USB-C</a>.</p>
+<h2 id="packet">Message decoder</h2>
+<p>Some short bursts of noise on the radio are written messages, sent by one computer to another. This turns them into words. It needs the <a href="#sound">sound over USB-C</a>.</p>
 <ol>
-<li>Open <strong>Packet data</strong> and choose where to listen. The list has the UK packet channels, the APRS channel for positions and weather in Europe, and the Space Station.</li>
+<li>Open <strong>Message decoder</strong> and choose where to listen. A line under the list says what you can expect there.</li>
 <li>Click <strong>Start</strong>. The radio goes there, and the sound plays only during bursts.</li>
 </ol>
-<p>Each packet shows who sent it, to whom and through which stations. A * marks a station that has repeated it. The page also counts the bursts it heard, and says if the last one was damaged or of another kind.</p>
-<p>It reads AX.25 at 1200 and 9600 baud. It can't read VARA FM, digital voice or other kinds of data. <strong>Save last minute's sound</strong> keeps the sound for another program, or to find out what it was.</p>
+<p>Point at a message to see who sent it and to whom. The page also counts the bursts it heard, and says if the last one was damaged or of another kind.</p>
+<p>Quicker: when the spectrum stops on one of these channels, click <strong>Read messages</strong> beside Hold.</p>
+<h3>Aircraft (ACARS)</h3>
+<p>Airliners and their airlines send each other short messages, such as take-off and landing times, weather and gates. The first line shows the aircraft's registration, its flight number and what the message is about. The rest is as it was sent: some is plain English, but much of it is codes that only the airline knows. <strong>From the ground</strong> means it was sent to the aircraft.</p>
+<ul>
+<li>The channels are the ones used in Europe, and 131.550 MHz worldwide. Start with 131.725.</li>
+<li>Aircraft high up can be heard from far away. Ground stations can be heard only near an airport.</li>
+<li>Many aircraft now use a newer system instead (VDL Mode 2), which this can't read.</li>
+<li>In some countries you may not listen to these messages or pass them on. Check your rules.</li>
+</ul>
+<h3>Radio amateurs (packet radio and APRS)</h3>
+<p>Amateur stations pass on notes and mail, and send their position or weather. The list has the UK packet channels, the APRS channel for Europe, and the Space Station. Each message shows the call signs of who sent it, to whom and through which stations. A * marks a station that has repeated it.</p>
+<p>It reads ACARS at 2400 bits a second, and AX.25 at 1200 and 9600 baud. It can't read VARA FM, digital voice or other kinds of data. <strong>Save last minute's sound</strong> keeps the sound for another program, or to find out what it was.</p>
 
 <h2 id="file">Save and load your settings</h2>
 <p><strong>Save to file</strong> puts your favourites, FM stations and permanent lockouts in a small file in your downloads. Do this now and then: the page keeps them only in your browser, and clearing its data deletes them.</p>
@@ -311,7 +322,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p>Transmitting needs a licence on almost every band this radio covers. This page is not for transmitting.</p>
 
 <h2 id="privacy">Your data</h2>
-<p>The page has no accounts, adverts or tracking, and its code sends nothing out. The Morse and packet decoders listen only between Start and Stop. The activity log records only after you click Start, or if you left it on. All sound stays on your computer and is never sent anywhere. Your settings, station lists and location stay in your browser. If you use the online copy, the company hosting it (GitHub) can see that your computer asked for the page, as with any website.</p>
+<p>The page has no accounts, adverts or tracking, and its code sends nothing out. The Morse and message decoders listen only between Start and Stop. The activity log records only after you click Start, or if you left it on. All sound stays on your computer and is never sent anywhere. Your settings, station lists and location stay in your browser. If you use the online copy, the company hosting it (GitHub) can see that your computer asked for the page, as with any website.</p>
 <p>To delete everything, clear this site's data in your browser's settings.</p>
 </main>
 </body>

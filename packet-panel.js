@@ -1,15 +1,26 @@
-// The Packet data panel: reads packet radio from the radio's sound over USB-C. The decoder is in packet.js, the sound in radio-sound.js.
+// The Message decoder panel: reads aircraft messages (ACARS) and packet radio from the radio's sound over USB-C.
+// The decoders are in acars.js and packet.js, the sound in radio-sound.js. On the airband it reads the first, anywhere else the second.
 "use strict";
 
-const PACKET_STORE = "uvk1-packet";
+const PACKET_STORE = "uvk1-packet", PACKET_OPEN_STORE = "uvk1-packet-open";
 const PACKETS_KEPT = 300;
 const BURST_DB = 10;        // above the noise, for a signal
 const BURST_END_MS = 700;   // the level comes 5 times a second, and a packet is read only once it has ended
 const KEPT_S = 60;          // of sound, for the file
 
-let packets = null;         // what is running: { decoder, rate, noise, level, bursts, read, burst, before, kept }
+let packets = null;         // what is running: { decoder, aircraft, rate, noise, level, bursts, read, burst, before, kept }
 let packetsStarting = false;
 let packetLines = [];       // [{ at, units, ...packet }], oldest first
+
+// What the places in the list are for, in words for somebody new to radio.
+const AIRCRAFT_ABOUT = "Airliners and their airlines send each other short written messages: take-off and landing times, weather, gates. On air each is a rasp of under a second.";
+const NETWORK_ABOUT = "Radio amateurs' computers pass on notes and mail by radio. On air it is a short burst of noise.";
+const ABOUT = {
+  "144.950": NETWORK_ABOUT, "144.9375": NETWORK_ABOUT, "144.925": NETWORK_ABOUT,
+  "144.800": "Amateurs' cars, homes and weather stations send where they are, or their weather.",
+  "145.825": "The Space Station repeats amateurs' messages. It can be heard for about 10 minutes at a time, a few times a day.",
+  "": "Type any frequency in Computer sound. On the airband this reads aircraft messages, anywhere else amateur ones.",
+};
 
 const packetTime = at => at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -19,18 +30,55 @@ function sayPackets(text, problem = false) {
 }
 
 function showPackets() {
+  if (!packets && !packetsStarting && !$("packetStatus").textContent) sayPackets("Off. Click Start to stay on this channel and read what is sent");
   $("packetStart").textContent = packets ? "Stop" : "Start";
   $("packetStart").classList.toggle("on", !!packets);
   $("packetStart").disabled = packetsStarting;
   $("packetClear").disabled = $("packetSave").disabled = !packetLines.length;
   $("packetSound").disabled = !packets?.kept.count;
+  showRead();
+}
+
+// The button beside Hold, when the frequency last heard is one of those in the list.
+const messagesOn = units => [...$("packetWhere").options].find(o => o.value && Math.abs(readMhz(o.value) - units) < 100);
+function showRead() {
+  $("readHere").hidden = !heard || !messagesOn(heard.units);
+  $("readHere").textContent = packets ? "Stop reading" : "Read messages";
+  $("readHere").classList.toggle("on", !!packets);
+  $("readHere").title = packets ? "Stops the Message decoder" : "Stays here and turns the bursts of noise into words, in the Message decoder on the right";
+}
+
+function readHere() {
+  if (packets) return stopPackets();
+  $("packetWhere").value = messagesOn(heard.units).value;
+  showAbout();
+  $("packet").open = true;
+  $("packet").scrollIntoView({ block: "nearest" });
+  startPackets();
+}
+
+// { head: beside the time, who, text, about: for hovering }
+function packetWords(p) {
+  if (p.aircraft) {
+    const who = p.from || "all aircraft";
+    return {
+      head: p.fromAircraft ? "From an aircraft" : "From the ground", who: [p.fromAircraft ? p.from : `To ${who}`, p.flight && `flight ${p.flight}`, p.kind].filter(Boolean).join(" · "),
+      text: p.text + (p.more ? " (continues)" : ""),
+      about: `${p.fromAircraft ? `Sent by the aircraft with registration ${p.from}${p.flight ? `, flying as ${p.flight}` : ""}` : `Sent from the ground to ${p.from ? `the aircraft with registration ${p.from}` : who}`}. Message code ${p.label}: ${p.kind}`,
+    };
+  }
+  return {
+    head: [p.baud === 9600 ? "9600" : "", p.kind === "Message" ? "" : p.kind].filter(Boolean).join(" · "), who: `${p.from} → ${[p.to, ...p.via].join(", ")}`, text: p.text,
+    about: `Sent by the amateur station ${p.from} to ${p.to}${p.via.length ? `, by way of ${p.via.join(", ")}. A * marks a station that has repeated it` : ""}`,
+  };
 }
 
 function addPacket(packet) {
-  const line = { ...packet, at: new Date(), units: sound.units }, item = document.createElement("li"), head = document.createElement("small"), text = document.createElement("span");
+  const line = { ...packet, at: new Date(), units: sound.units }, item = document.createElement("li"), head = document.createElement("small"), text = document.createElement("span"), words = packetWords(packet);
   packetLines.push(line);
-  head.textContent = [packetTime(line.at), `${soundMhz(line.units)} MHz`, packet.baud === 9600 ? "9600" : "", packet.kind === "Message" ? "" : packet.kind].filter(Boolean).join(" · ");
-  text.textContent = `${packet.from} → ${[packet.to, ...packet.via].join(", ")}${packet.text ? `\n${packet.text}` : ""}`;
+  head.textContent = [packetTime(line.at), `${soundMhz(line.units)} MHz`, words.head].filter(Boolean).join(" · ");
+  text.textContent = [words.who, words.text].filter(Boolean).join("\n");
+  item.title = words.about;
   item.append(head, text);
   const list = $("packetText"), atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 30;
   list.append(item);
@@ -59,8 +107,10 @@ class LastSound {
 // From radio-sound.js, with all of the sound.
 function takePackets(samples, rate) {
   if (!packets) return;
-  if (packets.rate !== rate) {
-    Object.assign(packets, { rate, decoder: new PacketDecoder(rate, addPacket), kept: new LastSound(rate) });
+  const aircraft = inAirband(sound.units);
+  if (packets.rate !== rate || packets.aircraft !== aircraft) {
+    const decoder = aircraft ? new AcarsDecoder(rate, m => addPacket({ ...m, aircraft })) : new PacketDecoder(rate, addPacket);
+    Object.assign(packets, { rate, aircraft, decoder, kept: new LastSound(rate), burst: null });
     showPackets();
   }
   packets.kept.add(samples);
@@ -81,9 +131,16 @@ function checkBurst(level) {
     packets.burst = null;
     packets.bursts++;
     if (packets.read > read) packets.last = "";
-    else if (noticed) { packets.damaged++; packets.last = "The last one was packet radio, but too weak or damaged to read"; }
+    else if (noticed) { packets.damaged++; packets.last = "The last one was a message, but too weak or damaged to read"; }
     else { packets.other++; packets.last = "The last one wasn't a kind this can read"; }
   }
+}
+
+// AM for aircraft. FM for the others, and Raw: both speeds need the sound from before the radio's filter, 9600 most of all.
+function setPacketMode(units) {
+  const aircraft = inAirband(units);
+  $("soundMode").value = aircraft ? "AM" : packets.before.mode === "WFM" ? "WFM" : "FM";
+  $("soundRaw").checked = !aircraft;
 }
 
 async function startPackets() {
@@ -100,9 +157,8 @@ async function startPackets() {
     const chosen = $("packetWhere").value;
     if (chosen) $("soundMhz").value = chosen;
     const before = { mode: $("soundMode").value, raw: $("soundRaw").checked };
-    $("soundMode").value = before.mode === "WFM" ? "WFM" : "FM";
-    $("soundRaw").checked = true;  // both speeds need the sound from before the radio's filter, 9600 most of all
-    packets = { decoder: null, rate: 0, noise: null, open: false, bursts: 0, read: 0, damaged: 0, other: 0, burst: null, last: "", kept: { count: 0 }, before };
+    packets = { decoder: null, aircraft: null, rate: 0, noise: null, open: false, bursts: 0, read: 0, damaged: 0, other: 0, burst: null, last: "", kept: { count: 0 }, before };
+    setPacketMode(readMhz($("soundMhz").value));
     await startSound();
     localStorage.setItem(PACKET_STORE, chosen);
   } catch (error) {
@@ -135,22 +191,33 @@ function stopPackets(text = "", problem = false) {
 setInterval(() => {
   if (!packets || packetsStarting) return;
   if (!sound.on || !sound.byHand || link.app?.fm) return stopPackets(link.app ? "Stopped, because the radio went to something else" : "The radio's sound was stopped", !link.app);
+  if (inAirband(sound.units) !== ($("soundMode").value === "AM")) {  // moved there or away by hand
+    setPacketMode(sound.units);
+    tryListen();
+  }
   const { bursts, read, last } = packets;
-  sayPackets([`Listening on ${soundMhz(sound.units)} MHz`, `${bursts} burst${bursts === 1 ? "" : "s"}, ${read} packet${read === 1 ? "" : "s"} read`, last].filter(Boolean).join(". "));
+  sayPackets([`Listening on ${soundMhz(sound.units)} MHz`, `${bursts} burst${bursts === 1 ? "" : "s"}, ${read} message${read === 1 ? "" : "s"} read`, last].filter(Boolean).join(". "));
   $("packetSound").disabled = !packets.kept.count;
 }, 250);
 
 // ---- Buttons ----
 
-const packetFile = extension => `uvk1-packet-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${extension}`;
+$("readHere").addEventListener("click", event => {
+  event.currentTarget.blur();
+  readHere();
+});
+const packetFile = extension => `uvk1-messages-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${extension}`;
 $("packetStart").addEventListener("click", event => {
   event.currentTarget.blur();
   if (packets) stopPackets(); else startPackets();
 });
+const showAbout = () => { $("packetAbout").textContent = ABOUT[$("packetWhere").value] ?? AIRCRAFT_ABOUT; };
 $("packetWhere").addEventListener("change", event => {
   event.target.blur();
+  showAbout();
   if (!packets || !event.target.value) return;
   $("soundMhz").value = event.target.value;
+  setPacketMode(readMhz(event.target.value));
   Object.assign(packets, { noise: null, burst: null, last: "" });
   localStorage.setItem(PACKET_STORE, event.target.value);
   tryListen();
@@ -163,7 +230,7 @@ $("packetClear").addEventListener("click", event => {
 });
 $("packetSave").addEventListener("click", event => {
   event.currentTarget.blur();
-  const lines = packetLines.map(l => `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ${l.baud} baud  ${l.from} > ${[l.to, ...l.via].join(",")}  ${l.kind}${l.text ? `\r\n    ${l.text.replace(/\n/g, "\r\n    ")}` : ""}`);
+  const lines = packetLines.map(l => l.aircraft ? `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ACARS ${l.label}  ${packetWords(l).head}  ${packetWords(l).who}${l.text ? `\r\n    ${packetWords(l).text.replace(/\n/g, "\r\n    ")}` : ""}` : `${l.at.toLocaleString()}  ${soundMhz(l.units)} MHz  ${l.baud} baud  ${l.from} > ${[l.to, ...l.via].join(",")}  ${l.kind}${l.text ? `\r\n    ${l.text.replace(/\n/g, "\r\n    ")}` : ""}`);
   download(new Blob([lines.join("\r\n")], { type: "text/plain" }), packetFile("txt"));
 });
 $("packetSound").addEventListener("click", event => {
@@ -174,4 +241,7 @@ $("packetSound").addEventListener("click", event => {
   const chosen = localStorage.getItem(PACKET_STORE);
   if (chosen !== null && [...$("packetWhere").options].some(o => o.value === chosen)) $("packetWhere").value = chosen;
 }
+$("packet").open = localStorage.getItem(PACKET_OPEN_STORE) === "1";
+$("packet").addEventListener("toggle", () => localStorage.setItem(PACKET_OPEN_STORE, $("packet").open ? "1" : "0"));
+showAbout();
 showPackets();

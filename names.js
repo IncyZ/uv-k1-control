@@ -128,6 +128,7 @@ function showNames() {
   $("hold").hidden = false;
   $("hold").textContent = holding ? "Back to spectrum" : "Hold";
   $("hold").title = link.app ? (holding ? "Sweeps the band again" : "Stays on this frequency") : holding ? "Opens the spectrum as it was, and puts the main screen's frequency back" : "Stays on this frequency, on the radio's main screen";
+  showRead();
   const title = holding ? `Holding ${mhz} MHz` : heard.now ? `Listening to ${mhz} MHz`
     : `Last heard: ${mhz} MHz at ${heard.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   const key = JSON.stringify([title, heard.now, heard.units, heard.mode]);

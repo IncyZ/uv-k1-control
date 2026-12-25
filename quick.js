@@ -32,8 +32,7 @@ const lightState = screen => Object.keys(LIGHT_ICONS).find(state => statusShows(
 const hasRun = (screen, test) => findText(screen).runs.some(run => test(run, run.text.trim()));
 const isFmRadio = screen => arrowPage(screen) === null && hasRun(screen, (run, text) => text === "FM" && run.x <= 3 && run.y >> 3 === 1 && run.cap > 8);
 const isAuto = screen => columns(screen, 0, 0, 7) === SPECTRUM_AUTO;
-// Fusion's list of apps has a line below its title, and a box around the chosen name.
-const isAppList = screen => !pixelOn(screen, 1, 11) && Array.from({ length: 124 }, (_, i) => i + 2).every(x => pixelOn(screen, x, 11));
+// The box around the chosen name in Fusion's list of apps.
 const APP_BOXES = [[19, 102], [24, 105]];  // from and to, in v7 and v8
 const APP_NAME_LENGTH = 11;  // v8 shows no more
 // The chosen app's name as the list shows it, or null.

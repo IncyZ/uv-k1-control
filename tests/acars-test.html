@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>ACARS tests</title>
+<pre id="out"></pre>
+<script src="../kscope.js"></script>
+<script src="../acars.js"></script>
+<script>
+"use strict";
+let failed = 0;
+const out = document.getElementById("out");
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failed++;
+  out.textContent += `${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(actual)}`}\n`;
+}
+// Made-up aircraft and flights.
+const read = message => { const m = readAcars(acarsMessage(message)); return m && [m.from, m.flight, m.kind, m.text, m.fromAircraft, m.more]; };
+check("from an aircraft", read({ registration: "G-TEST", label: "5U", text: "M01AXY0123WX EGXX" }), ["G-TEST", "XY123", "Weather request", "WX EGXX", true, false]);
+check("from the ground", read({ registration: "G-TEST", label: "RA", block: "A", text: "GATE 12\r\nSTAND BY" }), ["G-TEST", "", "Message from the airline", "GATE 12\nSTAND BY", false, false]);
+check("no text, one-letter code", read({ registration: "G-TEST", label: "_", block: "A", text: "" }), ["G-TEST", "", "Received, thank you", "", false, false]);
+check("unknown code, continues", read({ label: "99", text: "M01AXY0123ABC", more: true }), ["G-TEST", "XY123", "Airline message", "ABC", true, true]);
+
+// how: options for acarsSound. Returns how many of `times` were read right, and how many wrong or twice.
+function hear(rate, how, times = 10, piece = 360) {
+  let good = 0, wrong = 0, wanted = "";
+  const decoder = new AcarsDecoder(rate, m => { if (m.text === wanted && m.flight === "XY123") good++; else wrong++; });
+  for (let i = 0; i < times; i++) {
+    wanted = `TEST ${i} ${"POSITION N51 W000 ".repeat(i)}END`;
+    const one = acarsSound(acarsMessage({ text: `M01AXY0123${wanted}` }), rate, how), sound = new Float32Array(one.length + rate * 2);
+    sound.set(one);
+    for (let k = 0; k < sound.length; k += piece) decoder.feed(sound.subarray(k, k + piece));
+  }
+  return [good, wrong];
+}
+for (const rate of [9600, 19200, 38400]) check(`at ${rate} samples a second`, hear(rate, {}), [10, 0]);
+check("with noise", hear(19200, { noise: 0.1 })[0] >= 9, true);
+check("high tone at half, and at double", [hear(19200, { high: 0.5, noise: 0.03 }), hear(19200, { high: 2, noise: 0.03 })], [[10, 0], [10, 0]]);
+check("clock 0.9% off", [hear(19200, { drift: 1.009 }), hear(19200, { drift: 0.991 })], [[10, 0], [10, 0]]);
+check("upside down", hear(19200, { volume: -0.3 }), [10, 0]);
+check("two wrong bits are put right", hear(19200, { damage: [130, 180] }), [10, 0]);
+{
+  let messages = 0;
+  const decoder = new AcarsDecoder(19200, () => messages++), started = performance.now();
+  for (let i = 0; i < 30; i++) decoder.feed(Float32Array.from({ length: 19200 }, () => Math.random() - 0.5));
+  check("half a minute of noise: nothing", messages, 0);
+  out.textContent += `     (it took ${((performance.now() - started) / 300).toFixed(1)}% of the time)\n`;
+  const tone = Float32Array.from({ length: 19200 * 2 }, (_, i) => Math.sin(i * 2 * Math.PI * 700 / 19200) * 0.25);
+  for (const part of [tone, acarsSound(acarsMessage({}), 19200, { quiet: 0 }), tone]) decoder.feed(part);
+  check("between steady tones: once", messages, 1);
+  messages = 0;
+  const marks = decoder.marks[0];
+  decoder.feed(acarsSound(acarsMessage({ text: "M01AXY0123A LONGER ONE THAT GETS DAMAGED" }), 19200, { damage: Array.from({ length: 60 }, (_, i) => 120 + i * 3) }));
+  decoder.feed(new Float32Array(19200 * 2));
+  check("a damaged one: noticed, not shown", [messages, decoder.marks[0] - marks], [0, 1]);
+}
+out.textContent += `\n${failed ? `${failed} FAILED` : "All passed"}`;
+</script>

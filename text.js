@@ -12,7 +12,7 @@ const PAGE_FONTS = LETTER_STYLES.map(({ small, bold, medium, caps, tall }) => [
   { glyphs: small, width: 6, pitch: 7, pages: 1, top: 0, cap: 7, weight: tall ? 700 : 600, inverse: true, caps },
   { glyphs: bold, width: 6, pitch: 7, pages: 1, top: 0, cap: 7, weight: 700, inverse: true, caps },
   { glyphs: STATUS, width: 5, pitch: 6, pages: 1, top: 0, cap: 7, weight: 600, statusOnly: true },
-].map(font => ({ ...font, lookup: lookupFor(font.glyphs) })));
+].map(font => ({ ...font, lookup: lookupFor(font.glyphs), covered: lookupFor(font.glyphs, 0x7F) })));
 const TINY_LOOKUP = lookupFor(TINY);
 // middles: what a digit's middle column can look like, to rule out most places without comparing all of it.
 const DIGIT_LOOKUPS = DIGIT_SETS.map(set => {
@@ -21,10 +21,13 @@ const DIGIT_LOOKUPS = DIGIT_SETS.map(set => {
   return { ...set, lookup: lookupFor(set.glyphs), middle: set.from + middle, middles };
 });
 
-// Glyph -> every character drawn that way.
-function lookupFor(glyphs) {
+// Glyph -> every character drawn that way. rows: a bit for each row of a page that counts.
+function lookupFor(glyphs, rows = 0xFF) {
   const lookup = new Map();
-  for (const [char, hex] of Object.entries(glyphs)) lookup.set(hex, (lookup.get(hex) ?? "") + char);
+  for (const [char, all] of Object.entries(glyphs)) {
+    const hex = rows === 0xFF ? all : all.replace(/../g, byte => (parseInt(byte, 16) & rows).toString(16).padStart(2, "0"));
+    lookup.set(hex, (lookup.get(hex) ?? "") + char);
+  }
   return lookup;
 }
 
@@ -144,8 +147,10 @@ function readText(screen) {
   ];
   for (const area of areas) for (const font of PAGE_FONTS[area.style]) {
     const { from, to } = area;
-    for (const inverse of font.inverse ? [false, true] : [false]) {
-      const blank = inverse ? 0x7F : 0;
+    // covered: the box around the line below starts in the last row of this one, as in the list of apps.
+    for (const kind of font.inverse ? ["plain", "covered", "inverse"] : ["plain"]) {
+      const inverse = kind === "inverse", covered = kind === "covered", lookup = covered ? font.covered : font.lookup;
+      const blank = inverse ? 0x7F : covered ? 0x80 : 0;
       const rows = inverse ? 7 : 8;
       for (let page = area.first; page + font.pages - 1 <= (font.statusOnly ? 0 : area.last); page++) {
         const read = x => {
@@ -155,19 +160,20 @@ function readText(screen) {
             for (let i = 0; i < font.width; i++) {
               const bits = column(x + i, (page + p) * 8, rows) ^ blank;
               if (bits) empty = false;
+              if (covered && bits & 0x80) return null;
               hex += HEX[bits];
             }
           }
-          return empty ? " " : font.lookup.get(hex) ?? null;
+          return empty ? " " : lookup.get(hex) ?? null;
         };
         for (let x = from; x + font.width <= to; x++) {
           if (isClear(x, page * 8, font.pages * 8)) continue;
           if (!/[A-Za-z0-9]/.test(read(x) ?? "")) continue;  // punctuation alone may be part of a drawing
           const { left, options } = grow(x, font.pitch, read);
-          if (inverse && options.length < 2) continue;
+          if ((inverse || covered) && options.length < 2) continue;
           const width = options.length * font.pitch;
           runs.push({ text: settle(options), x: left, y: page * 8 + font.top, width, cap: font.cap, weight: font.weight, inverse, caps: font.caps });
-          fill(left, page * 8, width - (font.pitch - font.width), inverse ? 7 : font.pages * 8, inverse ? 1 : 0);
+          fill(left, page * 8, width - (font.pitch - font.width), inverse || covered ? 7 : font.pages * 8, inverse ? 1 : 0);
           x = left + width - 1;
         }
       }
@@ -196,9 +202,10 @@ function readText(screen) {
         if (!/[A-Za-z0-9]/.test(read(x) ?? "")) continue;
         const { left, options } = grow(x, 4, read);
         // Small shapes turn up by chance in drawings, so ask for a real word or number.
-        if (options.filter(o => /[A-HJKM-Z02-9]/i.test(o)).length < (options.length > 2 ? 2 : 1) || options.length < 2) continue;
+        const size = /^[1-9]+K$/.test(options.map(o => o.match(/\d/)?.[0] ?? o).join(""));  // such as 11K, in the list of apps
+        if (!size && options.filter(o => /[A-HJKM-Z02-9]/i.test(o)).length < (options.length > 2 ? 2 : 1) || options.length < 2) continue;
         const width = options.length * 4;
-        runs.push({ text: settle(options), x: left, y, width, cap: 5, weight: 700, inverse });
+        runs.push({ text: size ? options.map(o => o.match(/\d/)?.[0] ?? o).join("") : settle(options), x: left, y, width, cap: 5, weight: 700, inverse });
         fill(left, y, width - 1, rows, inverse ? 1 : 0);
         x = left + width - 1;
       }

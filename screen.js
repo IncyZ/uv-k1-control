@@ -104,3 +104,6 @@ function readSpectrum(screen) {
     peak: runs.find(r => r.x >= 40 && r.x <= 46 && r.y >= 8 && r.y < 12 && mhz.test(r.text.trim()))?.text.trim() ?? null,
   };
 }
+
+// Fusion's list of apps has a line below its title.
+const isAppList = screen => !pixelOn(screen, 1, 11) && Array.from({ length: 124 }, (_, i) => i + 2).every(x => pixelOn(screen, x, 11));

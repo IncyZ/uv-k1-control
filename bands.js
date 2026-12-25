@@ -1,18 +1,22 @@
 // The list of favourite bands, beside the radio's screen. Each one is what the spectrum showed when it was saved.
 "use strict";
 
-const BANDS_STORE = "uvk1-saved-bands";  // [{ name, from, count, step, mode, listen, squelch }], in this browser
+const BANDS_STORE = "uvk1-saved-bands";  // [{ name, from, count, step, mode, listen, squelch, live }], in this browser. squelch is that of the radio's own spectrum, live that of the live spectrum, which has other levels
 
 // A band with only the parts the page knows, or null if the radio couldn't be put on it. It may come from somebody else's file.
 function cleanBand(band) {
-  const { name, from, count, step, mode, listen, squelch } = band ?? {};
+  const { name, from, count, step, mode, listen, squelch, live: own } = band ?? {};
   const known = typeof name === "string" && name.trim() && typeof from === "string" && /^\d{2,4}\.\d{1,5}$/.test(from) && Number(from) * 1e5 >= RADIO_RANGE[0]
     && SPECTRUM_COUNTS.includes(count) && SPECTRUM_STEPS.includes(step) && Number(from) * 1e5 <= RADIO_RANGE[1]
     && ["FM", "AM", "USB"].includes(mode) && Object.values(MAIN_WIDTHS).includes(listen);
   if (!known || !(squelch?.auto === true || Number.isInteger(squelch?.level))) return null;
   return { name: name.trim().slice(0, 30), from, count, step, mode, listen,
-    squelch: squelch.auto ? { auto: true, sense: SENSES.includes(squelch.sense) ? squelch.sense : null } : { auto: false, level: squelch.level } };
+    squelch: squelch.auto ? { auto: true, sense: SENSES.includes(squelch.sense) ? squelch.sense : null } : { auto: false, level: squelch.level },
+    ...(own?.auto === true && Number.isInteger(own.margin) ? { live: { auto: true, margin: own.margin } } : Number.isInteger(own?.level) ? { live: { auto: false, level: own.level } } : {}) };
 }
+
+// What is saved over a band keeps the squelch of the other spectrum.
+const mergeBand = (old, read) => ({ ...old, ...read, ...(read.live && old ? { squelch: old.squelch } : {}) });
 
 function loadBands() {
   try {
@@ -36,9 +40,9 @@ function storeBands(bands) {
   showBands();
 }
 
-// "144.2–145.8 · FM 128x 12.5k · 25k wide · squelch -118"
+// "144.2–145.8 · FM 128x 12.5k · 25k wide · squelch -118". The squelch is that of the spectrum it opens now.
 function bandDetails(band) {
-  const { auto, sense, level } = band.squelch;
+  const { auto, sense, level } = link.app ? band.live?.auto ? { auto: true, sense: `${band.live.margin} dB` } : { auto: false, level: `manual ${band.live?.level ?? OPENING_LINE} dBm` } : band.squelch;
   return [bandRange(band), `${band.mode} ${band.count}x ${Number(band.step)}k`, `${band.listen}k wide`,
     `squelch ${auto ? `auto${sense ? ` ${sense}` : ""}` : level}`].join(" · ");
 }
@@ -112,7 +116,7 @@ function showBands() {
 }
 
 async function saveOver(keys, name) {
-  const band = { name, ...await keys.readBand(true) };
+  const read = await keys.readBand(true), band = { ...mergeBand(loadBands().find(b => b.name === name), read), name };
   storeBands(loadBands().map(b => b.name === name ? band : b));
   return `Saved over ${name}: ${bandDetails(band)}`;
 }
@@ -171,7 +175,7 @@ $("bandForm").addEventListener("submit", event => {
   if (!bandToSave) return;
   const typed = $("bandName").value.trim() || bandRange(bandToSave), bands = loadBands();
   const at = bands.findIndex(b => sameName(b.name, typed)), name = bands[at]?.name ?? typed;
-  const band = { name, ...bandToSave };
+  const band = { ...mergeBand(bands[at], bandToSave), name };
   if (at < 0) bands.push(band); else bands[at] = band;
   closeBandForm();
   storeBands(bands);

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.0 (25 December 2026)
+
+- With Computer sound on, a favourite band plays sound at once, and has its own squelch for the live spectrum
+- Message decoder (it was Packet data): also reads text messages from aircraft (ACARS), and says in plain words what each channel is for. When the spectrum stops on one of its channels, Read messages beside Hold starts it
+- The FM radio section opens and closes, and is closed at first
+- In the radio's list of apps, the name above the chosen one is smooth too, and the names line up
+
 ## 0.2.0 (25 December 2026)
 
 - The firmware and apps for the radio are in `install`, with how to install them

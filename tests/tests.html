@@ -383,6 +383,15 @@ check("apps: the question about place 15", [...askAppPacket(14)], [171, 205, 6, 
   const list = (chosen, apps, v8 = false) => { const radio = new FakeRadio({ apps, v8 }); radio.view = "apps"; radio.chosen = chosen; return radio.draw(); };
   const all = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [i, ["KScope-PC", "BroadcastFM", "Spectrum", "Sonde M10", "Spectrum3D"][i % 5]]));
   for (const v8 of [false, true]) check(`apps: the chosen one is read, in every place${v8 ? ", v8" : ""}`, Array.from({ length: 64 }, (_, i) => chosenApp(list(i, all, v8))), Object.values(all));
+  const listed = [0, 1, 2].map(chosen => {
+    const radio = new FakeRadio({ view: "apps", v8: true, apps: { 0: "BroadcastFM", 1: "KScope-PC", 2: "Spectrum gjpqy".slice(0, 11) } });
+    radio.chosen = chosen;
+    const screen = radio.draw(), { tiny } = fakePen(screen);
+    ["2.3K", "3.9K", "11K"].forEach((size, i) => tiny(size, 126 - size.length * 4, 18 + i * 8));
+    const { runs, pixels } = findShapes(findText(screen));
+    return [runs.map(r => r.text).sort().join(), runs.filter(r => r.align === "left").length, pixels.slice(13 * WIDTH).some(Boolean)];
+  });
+  check("apps: all smooth, also above the chosen one", listed, Array(3).fill(["001,002,003,11K,2.3K,3.9K,BroadcastFM,KScope-PC,Spectrum gj", 3, false]));
   check("apps: other screens aren't the list", [real("normal"), new FakeRadio({ view: "spectrum" }).draw(), new FakeRadio({ view: "fm" }).draw(), new FakeRadio({ view: "finder" }).draw(), new FakeRadio({ view: "list" }).draw(), new Uint8Array(1024), new Uint8Array(1024).fill(255)].map(isAppList), Array(7).fill(false));
 }
 const AIR_VFO = { mhz: 135.1, step: "8.33K", width: "WIDE", mode: 1 }, OPENED = { countIndex: 1, step: 8, width: 1 };

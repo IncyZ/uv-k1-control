@@ -41,6 +41,7 @@
           <section id="names" hidden>
             <div id="namesHead">
               <h2 id="namesTitle">Station names</h2>
+              <button id="readHere" hidden>Read messages</button>
               <button id="hold" hidden>Hold</button>
             </div>
             <p id="holdStatus" role="status"></p>
@@ -139,7 +140,8 @@
       </div>
       <div>
         <section id="fm" aria-label="FM radio">
-          <h2>FM radio</h2>
+          <details id="fmOpen"><summary title="The ordinary broadcast stations, such as music and news. Click to open or close">FM radio<span id="fmState"></span></summary></details>
+          <div id="fmBody">
           <div id="fmNow">
             <div><strong id="fmMhz">Off</strong><span id="fmName"></span></div>
             <button id="fmPower" class="radio" title="F 0. While it is on, the radio plays only this">Turn on</button>
@@ -165,9 +167,10 @@
             <button id="fmScan" class="radio" title="The radio searches the whole band and stores what it finds">Scan &amp; store</button>
           </div>
           <ul id="fmList"></ul>
+          </div>
         </section>
         <details id="sound" open hidden>
-          <summary>Computer sound over USB-C</summary>
+          <summary title="You hear the radio on the computer, through the same USB-C cable">Computer sound over USB-C</summary>
           <div id="soundPanel">
             <button id="liveSweep" class="primary">Sweep</button>
             <form id="soundTune">
@@ -195,7 +198,7 @@
           <ul id="soundNames" aria-label="Who uses this frequency"></ul>
         </details>
         <details id="morse">
-          <summary>Morse decoder</summary>
+          <summary title="Morse code is letters sent as short and long beeps. This listens to the beeps and writes the letters">Morse decoder</summary>
           <div id="morseTop">
             <select id="morseInput" aria-label="Where the sound comes from">
               <option value="radio">Computer sound over USB-C</option>
@@ -222,20 +225,30 @@
           </div>
         </details>
         <details id="packet">
-          <summary>Packet data</summary>
+          <summary title="Some short bursts of noise are written messages, sent by a computer on an aircraft or at an amateur's home. This turns the noise into words">Message decoder<span class="for">aircraft (ACARS) and amateur</span></summary>
           <div id="packetTop">
-            <select id="packetWhere" aria-label="Where to listen for packets">
-              <option value="144.950">144.950 · packet network</option>
-              <option value="144.9375">144.9375 · packet network</option>
-              <option value="144.925">144.925 · packet network</option>
-              <option value="144.800">144.800 · APRS positions</option>
-              <option value="145.825">145.825 · Space Station</option>
+            <select id="packetWhere" aria-label="Where to listen for messages">
+              <optgroup label="Aircraft (ACARS)">
+                <option value="131.725">131.725 · aircraft, main channel</option>
+                <option value="131.525">131.525 · aircraft</option>
+                <option value="131.825">131.825 · aircraft</option>
+                <option value="131.550">131.550 · aircraft, worldwide</option>
+                <option value="136.900">136.900 · aircraft</option>
+              </optgroup>
+              <optgroup label="Radio amateurs (packet radio)">
+                <option value="144.950">144.950 · notes and mail</option>
+                <option value="144.9375">144.9375 · notes and mail</option>
+                <option value="144.925">144.925 · notes and mail</option>
+                <option value="144.800">144.800 · positions and weather (APRS)</option>
+                <option value="145.825">145.825 · by way of the Space Station</option>
+              </optgroup>
               <option value="">The frequency in Computer sound</option>
             </select>
             <button id="packetStart" class="primary" title="Listens there over USB-C, and reads what is sent">Start</button>
           </div>
+          <p id="packetAbout"></p>
           <p id="packetStatus" role="status"></p>
-          <ul id="packetText" aria-label="Packets"></ul>
+          <ul id="packetText" aria-label="Messages"></ul>
           <div id="packetButtons">
             <button id="packetClear">Clear</button>
             <button id="packetSave">Save text</button>
@@ -276,6 +289,7 @@
   <script src="radio-sound.js"></script>
   <script src="morse-panel.js"></script>
   <script src="packet.js"></script>
+  <script src="acars.js"></script>
   <script src="packet-panel.js"></script>
   <script src="log.js"></script>
   <script src="settings.js"></script>

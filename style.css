@@ -117,8 +117,11 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #moveStatus { flex-basis: 100%; margin: 0; color: #fbbf24; font-size: 14px; }
 #moveStatus:empty { display: none; }
 #names { flex: 1 1 480px; min-width: 0; max-width: 792px; margin: 0 auto; padding: 12px 18px; background: #14171c; border-radius: 10px; text-align: left; }
+#namesHead h2 { flex: 1; }
 #namesHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 34px; margin-bottom: 6px; }
-#hold { padding: 6px 16px; font-size: 14px; font-weight: 600; }
+#readHere { background: var(--blue); }
+#readHere.on { background: #15803d; }
+#hold, #readHere { padding: 6px 16px; font-size: 14px; font-weight: 600; }
 #names #holdStatus { margin: 0 0 6px; }
 #names #holdStatus:empty { display: none; }
 #names #holdStatus.problem { color: #fbbf24; }
@@ -162,11 +165,12 @@ aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
   /* Low enough for both columns to fit a 3440x1270 window. The station list fills what is left. */
   #keypad { grid-template-rows: repeat(4, 66px) 50px; }
   #lockButtons button { min-height: 50px; }
-  aside > div:last-child, #fm { display: flex; flex-direction: column; }
-  #fm { flex: 1; }
+  aside > div:last-child, #fm, #fmBody { display: flex; flex-direction: column; }
+  #fm:has(#fmOpen[open]), #fmBody { flex: 1; }
+  aside:not(:has(#fmOpen[open])) #packetText { height: 320px; }
   #quickDetails, #fmDetails { align-self: flex-start; }
   aside #fmList { flex: 1 1 0; min-height: 232px; max-height: none; }
-  aside > div > h2:first-child, #fm:first-child > h2 { margin-top: 0; }
+  aside > div > h2:first-child { margin-top: 0; }
 }
 @media (min-width: 1500px) and (max-height: 1120px) {
   aside { padding: 14px 19px; }
@@ -184,6 +188,13 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #quickStatus, #fmStatus { min-height: 20px; margin: 8px 0; }
 #quickStatus.problem, #bands #bandStatus.problem, #fmStatus.problem { color: #fbbf24; }
 #quickDetails, #bandDetails, #fmDetails { margin-bottom: 12px; font-size: 13px; padding: 6px 12px; }
+#fmOpen summary { font-size: 13px; font-weight: 700; cursor: pointer; }
+#packet .for { margin-left: 10px; color: var(--dim); font-weight: 400; }
+#fmState { margin-left: 10px; color: var(--dim); font-weight: 400; }
+#fmState.on { color: #4ade80; }
+#fmOpen[open] #fmState { display: none; }
+#fmOpen:not([open]) + #fmBody { display: none; }
+#fmBody { margin-top: 10px; }
 #fmNow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: #0a2a6a; border-radius: 10px; }
 #fmNow strong { display: block; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 #fmNow span { display: block; min-height: 20px; }
@@ -240,6 +251,7 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #morsePitch { position: absolute; right: 0; width: 12px; height: 2px; background: #fff; pointer-events: none; }
 #morseLevel { display: block; width: 100%; height: 10px; margin: 6px 0; }
 #morseStatus, #packetStatus { min-height: 20px; }
+#packetAbout { margin: 0 0 8px; color: var(--dim); font-size: 13px; }
 #morseStatus.problem, #packetStatus.problem { color: #fbbf24; }
 #morseText, #packetText { height: 130px; overflow-y: auto; margin: 8px 0 0; padding: 6px 12px; list-style: none; background: #0f172a; border: 1px solid #353b46; border-radius: 8px; }
 #packetText { height: 220px; }
