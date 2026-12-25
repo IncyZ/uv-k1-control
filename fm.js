@@ -134,6 +134,7 @@ class FmKeys {
   }
 
   async tune(units) {
+    if (link.app) return live.playFm(units);
     await this.open();
     this.tuner.onStep(`${fmMhz(units)} MHz`);
     await this.reach(units, `The radio didn't take ${fmMhz(units)} MHz. Try again`);
@@ -362,7 +363,7 @@ async function useFm(name, action) {
   sayFm(`${name}…`);
   tuner.onStep = step => sayFm(`${name}: ${step}`);
   let value;
-  const pending = tuner.run(async () => { value = await action(); return typeof value === "string" ? value : ""; });
+  const pending = (link.app ? runLive : job => tuner.run(job))(async () => { value = await action(); return typeof value === "string" ? value : ""; });
   updateButtons();
   const result = await pending;
   updateButtons();
@@ -417,6 +418,7 @@ function askScanAll(reset = false) {
 
 const FM_BUTTONS = {
   fmPower: () => useFm(fmShown ? "Turn off" : "Turn on", async () => {
+    if (link.app) { if (fmShown) live.start(); else await stepFmList(true); return ""; }
     if (fmShown) { await quick.main(); return "FM radio off"; }
     await fm.open();
     return "FM radio on";
@@ -441,10 +443,11 @@ const FM_BUTTONS = {
     editFmName(fmStation(units), $("fmList").querySelector(`[data-units="${units}"]`));
   },
 };
+const FM_ON_RADIO = ["fmSeek", "fmBand", "fmRead", "fmScan"];  // these close KScope first
 for (const [id, action] of Object.entries(FM_BUTTONS)) {
   $(id).addEventListener("click", () => {
     $(id).blur();  // so Enter goes to the radio afterwards
-    action();
+    if (link.app && FM_ON_RADIO.includes(id)) leaveApp(action); else action();
   });
 }
 $("fmTune").addEventListener("submit", event => {

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Packet tests</title>
+<pre id="out"></pre>
+<script src="../packet.js"></script>
+<script>
+"use strict";
+let failed = 0;
+const out = document.getElementById("out");
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failed++;
+  out.textContent += `${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(actual)}`}\n`;
+}
+// Made-up call signs.
+const sent = { from: "M0TST-1", to: "BEACON", via: ["GB7TST*", "GB7ABC"], text: "Hello from a test ~~~~ \xFF\xFF?" }, bytes = packetBytes(sent);
+check("check sum", checkSum(new TextEncoder().encode("123456789")), 0x906E);
+check("reading", readPacket(bytes), { from: "M0TST-1", to: "BEACON", via: ["GB7TST*", "GB7ABC"], kind: "Message", text: sent.text });
+check("other kinds", [0x3F, 0x73, 0x11, 0x53].map(control => readPacket(packetBytes({ ...sent, control }))?.kind), ["Connect", "Accepted", "Received", "Disconnect"]);
+check("not a packet", [readPacket(new Uint8Array(20)), readPacket(bytes.slice(0, 10))], [null, null]);
+{
+  const text = [0xFF, ..."TSTNOD".split("").map(c => c.charCodeAt(0)), ...[..."GB7ABC"].map(c => c.charCodeAt(0) << 1), 0x60, ..."ABCNOD".split("").map(c => c.charCodeAt(0)), ...Array(8).fill(0x60)];
+  check("network list", readPacket(Uint8Array.from([...packetBytes({ from: "GB7TST", to: "NODES", pid: 0xCF }), ...text]))?.text, "TSTNOD can reach ABCNOD");
+}
+// how: options for packetSound. Returns how many of `times` were read, each once and right.
+function read(rate, how, times = 10, piece = 36) {
+  let good = 0, wrong = 0;
+  const decoder = new PacketDecoder(rate, p => { if (p.text.startsWith(sent.text) && p.baud === (how.fast ? 9600 : 1200)) good++; else wrong++; });
+  for (let i = 0; i < times; i++) {
+    const sound = packetSound(packetBytes({ ...sent, text: sent.text + i }), rate, how);
+    for (let k = 0; k < sound.length; k += piece) decoder.feed(sound.subarray(k, k + piece));
+  }
+  return [good, wrong];
+}
+for (const rate of [9600, 19200, 38400]) check(`1200 baud at ${rate}`, read(rate, {}), [10, 0]);
+check("1200: high tone at a third", read(38400, { high: 0.33, noise: 0.03 }), [10, 0]);
+check("1200: high tone at double", read(38400, { high: 2, noise: 0.05 }), [10, 0]);
+check("1200: with noise", read(38400, { noise: 0.15 })[0] >= 9, true);
+check("1200: sender 1% off, and off the middle", [read(38400, { drift: 1.01, middle: 0.2, noise: 0.05 }), read(38400, { drift: 0.99, middle: -0.2, noise: 0.05 })], [[10, 0], [10, 0]]);
+check("9600 baud", read(38400, { fast: true }), [10, 0]);
+check("9600: noise, off the middle, a little fast", read(38400, { fast: true, noise: 0.06, middle: 0.15, drift: 1.0005 })[0] >= 9, true);
+check("9600: the other way up", read(38400, { fast: true, volume: -0.3 }), [10, 0]);
+{
+  let packets = 0;
+  const decoder = new PacketDecoder(38400, () => packets++), started = performance.now();
+  for (let i = 0; i < 60; i++) decoder.feed(Float32Array.from({ length: 38400 }, () => Math.random() - 0.5));
+  check("a minute of noise: nothing", [packets, decoder.marks], [0, [0, 0]]);
+  out.textContent += `     (it took ${((performance.now() - started) / 600).toFixed(1)}% of the time)\n`;
+  const sound = packetSound(bytes, 38400, {});
+  sound.fill(0, sound.length * 0.7 | 0, sound.length * 0.75 | 0);
+  decoder.feed(sound);
+  check("a damaged one: noticed, not shown", [packets, decoder.marks], [0, [1, 0]]);
+}
+out.textContent += `\n${failed ? `${failed} FAILED` : "All passed"}`;
+</script>

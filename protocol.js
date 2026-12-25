@@ -76,18 +76,28 @@ class FrameDecoder {
   }
 }
 
-// Asks which firmware the radio has: message 0x0514 of its other protocol, ready packed. It changes nothing in the radio.
-// Nothing else from that protocol belongs here: it can also erase the radio.
+// Two questions of the radio's other protocol, which change nothing in the radio: which firmware it has (0x0514, ready packed), and
+// which app is in one of its places for apps (0x0730). Nothing else from that protocol belongs here: it can also erase the radio.
 const ASK_VERSION = new Uint8Array([0xAB, 0xCD, 0x08, 0x00, 0x02, 0x69, 0x10, 0xE6, 0x44, 0xA8, 0x5A, 0x24, 0xB9, 0xA9, 0xDC, 0xBA]);
 const REPLY_MASK = [22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 213, 64, 19, 3, 233, 128];
 
-// Finds the answer among the screens: AB CD, size (2 bytes), masked message, CRC (2 bytes, not used by the radio), DC BA.
-class VersionReader {
+function askAppPacket(place) {
+  const message = [0x30, 0x07, 2, 0, place, 0];
+  let crc = 0;
+  for (const byte of message) {
+    crc ^= byte << 8;
+    for (let i = 0; i < 8; i++) crc = (crc & 0x8000 ? crc << 1 ^ 0x1021 : crc << 1) & 0xFFFF;
+  }
+  return new Uint8Array([0xAB, 0xCD, message.length, 0, ...[...message, crc & 255, crc >> 8].map((b, i) => b ^ REPLY_MASK[i]), 0xDC, 0xBA]);
+}
+
+// Finds an answer among the screens: AB CD, size (2 bytes), masked message, CRC (2 bytes, not used by the radio), DC BA.
+class ReplyReader {
   constructor() {
     this.buffer = [];
   }
 
-  // Returns the version, such as "F4HWN v7.0.0", or null.
+  // Returns what read() makes of the first answer it takes, or null.
   feed(data) {
     const buf = this.buffer.concat(...data);
     let start = 0;
@@ -95,16 +105,36 @@ class VersionReader {
       if (buf[start] !== 0xAB || (start + 1 < buf.length && buf[start + 1] !== 0xCD)) continue;
       if (buf.length < start + 4) break;
       const size = buf[start + 2] | buf[start + 3] << 8, end = start + size + 8;
-      if (size < 20 || size > 64) continue;
+      if (size < 20 || size > 80) continue;
       if (buf.length < end) break;
       if (buf[end - 2] !== 0xDC || buf[end - 1] !== 0xBA) continue;
       const message = buf.slice(start + 4, start + 4 + size).map((b, i) => b ^ REPLY_MASK[i % 16]);
-      if (message[0] !== 0x15 || message[1] !== 0x05) continue;
-      const text = String.fromCharCode(...message.slice(4, 20)).split("\0")[0].trim();
-      if (/^[ -~]+$/.test(text)) return text;
+      const answer = this.read(message);
+      if (answer) return answer;
     }
     this.buffer = buf.slice(start);
     return null;
+  }
+
+  text(message, from, length = 16) {
+    return String.fromCharCode(...message.slice(from, from + length)).split("\0")[0].trim();
+  }
+}
+
+class VersionReader extends ReplyReader {
+  // The version, such as "F4HWN v7.0.0".
+  read(message) {
+    const text = message[0] === 0x15 && message[1] === 0x05 ? this.text(message, 4) : "";
+    return /^[ -~]+$/.test(text) ? text : null;
+  }
+}
+
+class AppReader extends ReplyReader {
+  // { place, name, version }, with an empty name if no app is there. v8 adds the app's position in its list at the end.
+  read(message) {
+    if (message[0] !== 0x31 || message[1] !== 0x07 || message.length < 70) return null;
+    const there = message[5] === 0 && message[24] & 1;  // a whole app
+    return { place: message[4], name: there ? this.text(message, 26) : "", version: there ? this.text(message, 42, 12) : "" };
   }
 }
 

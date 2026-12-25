@@ -369,6 +369,22 @@ async function quickCase(name, options, action, wanted) {
 }
 const pressButton = name => QUICK_BUTTONS.find(b => b[0] === name)[3];
 check("quick: captured main screen's step and bandwidth", mainSettings(real("normal")), { step: "12.50", listen: "25" });
+check("apps: the question about place 15", [...askAppPacket(14)], [171, 205, 6, 0, 38, 107, 22, 230, 32, 145, 50, 198, 220, 186]);
+{
+  const answer = (place, status, flags, name) => [0xAB, 0xCD, 70, 0, ...[0x31, 7, 66, 0, place, status, ...Array(18).fill(1), flags, 0, ...[...name.padEnd(16, "\0")].map(c => c.charCodeAt(0)), ...Array(28).fill(3), 255, 255].map((b, i) => b ^ REPLY_MASK[i % 16]), 0xDC, 0xBA];
+  const read = bytes => new AppReader().feed(new Uint8Array(bytes));
+  const answer8 = (place, status, flags, name) => [0xAB, 0xCD, 71, 0, ...[0x31, 7, 67, 0, place, status, ...Array(18).fill(1), flags, 0, ...[...name.padEnd(16, "\0")].map(c => c.charCodeAt(0)), ...Array(28).fill(3), 9, 255, 255].map((b, i) => b ^ REPLY_MASK[i % 16]), 0xDC, 0xBA];
+  check("apps: answers of v8", [read(answer8(6, 0, 1, "KScope-PC")), read(answer8(7, 2, 255, "xyz")), read(answer8(8, 0, 0, "half"))], [{ place: 6, name: "KScope-PC", version: "\x03".repeat(12) }, { place: 7, name: "", version: "" }, { place: 8, name: "", version: "" }]);
+  check("apps: answers", [read([1, 0xAB, ...answer(6, 0, 1, "KScope-PC")]), read(answer(7, 2, 255, "xyz")), read(answer(8, 0, 0, "half")), read(answer(6, 0, 1, "KScope-PC").slice(0, -1))],
+    [{ place: 6, name: "KScope-PC", version: "\x03".repeat(12) }, { place: 7, name: "", version: "" }, { place: 8, name: "", version: "" }, null]);
+  // Sent by a real UV-K1 with F4HWN v8.0.0 Fusion.
+  const captured = [[171, 205, 71, 0, 39, 107, 87, 230, 47, 145, 75, 1, 113, 4, 215, 64, 18, 7, 177, 143, 22, 108, 215, 59, 39, 157, 13, 64, 32, 53, 158, 19, 112, 108, 153, 229, 59, 60, 87, 230, 46, 145, 13, 64, 33, 53, 228, 110, 35, 45, 216, 128, 22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 85, 66, 19, 35, 168, 128, 22, 108, 198, 232, 150, 131, 12, 191, 222, 220, 186], [171, 205, 71, 0, 39, 107, 87, 230, 44, 145, 75, 1, 113, 4, 215, 64, 18, 6, 153, 169, 22, 108, 1, 200, 17, 39, 13, 64, 32, 32, 134, 48, 118, 96, 157, 242, 99, 1, 20, 230, 46, 145, 13, 64, 33, 53, 228, 110, 35, 3, 233, 128, 22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 85, 66, 19, 35, 233, 128, 22, 108, 114, 230, 146, 112, 15, 191, 222, 220, 186], [171, 205, 71, 0, 39, 107, 87, 230, 45, 147, 127, 136, 84, 239, 14, 153, 73, 210, 50, 80, 84, 177, 210, 174, 240, 221, 202, 132, 240, 104, 8, 19, 79, 87, 46, 87, 215, 53, 97, 36, 107, 67, 91, 150, 114, 109, 139, 152, 202, 84, 55, 203, 210, 61, 94, 30, 98, 78, 77, 130, 242, 124, 6, 152, 84, 194, 58, 210, 85, 57, 73, 19, 108, 193, 242, 191, 222, 220, 186]];
+  check("apps: answers of a real v8 radio", captured.map(read), [{ place: 1, name: "KScope-PC", version: "1.0.1" }, { place: 2, name: "Spectrum", version: "1.0" }, { place: 3, name: "", version: "" }]);
+  const list = (chosen, apps, v8 = false) => { const radio = new FakeRadio({ apps, v8 }); radio.view = "apps"; radio.chosen = chosen; return radio.draw(); };
+  const all = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [i, ["KScope-PC", "BroadcastFM", "Spectrum", "Sonde M10", "Spectrum3D"][i % 5]]));
+  for (const v8 of [false, true]) check(`apps: the chosen one is read, in every place${v8 ? ", v8" : ""}`, Array.from({ length: 64 }, (_, i) => chosenApp(list(i, all, v8))), Object.values(all));
+  check("apps: other screens aren't the list", [real("normal"), new FakeRadio({ view: "spectrum" }).draw(), new FakeRadio({ view: "fm" }).draw(), new FakeRadio({ view: "finder" }).draw(), new FakeRadio({ view: "list" }).draw(), new Uint8Array(1024), new Uint8Array(1024).fill(255)].map(isAppList), Array(7).fill(false));
+}
 const AIR_VFO = { mhz: 135.1, step: "8.33K", width: "WIDE", mode: 1 }, OPENED = { countIndex: 1, step: 8, width: 1 };
 // [name, options, count, step, mode, listening width, left edge]
 const follows = (name, options, ...wanted) => quickCase(`spectrum follows the main screen: ${name}`, { ...OPENED, ...options }, pressButton("Spectrum"),
@@ -406,6 +422,20 @@ const holdCases = () => [
   holdCase("446", SPECTRUM_145, { units: 44600625, mode: "FM", step: 1250 }),
   holdCase("a step the main screen can't use, same band", { ...SPECTRUM_145, tuned: { ...HOME, bands: { F3: { step: 10000 } } } }, { units: 14561250, mode: "FM", step: 1250 }, { step: 1250 }),
   ...HOLD_FAULTS.map(fault => holdCase(`8.33k airband ${JSON.stringify(fault)}`, { ...AIR_145, rxMode: 2, ...fault }, TOWER, { step: 833 })),
+  ...[["place 1", { 0: "KScope-PC" }], ["place 7", { 0: "Beam", 6: "KScope-PC", 9: "Snake" }], ["place 15", { 0: "Beam", 1: "Fox", 14: "KScope-PC" }], ["place 21, with 2 and 1 there", { 0: "Beam", 1: "Fox", 20: "KScope-PC" }]].flatMap(([name, apps]) => [
+    quickCase(`apps: ${name}`, { apps }, k => k.startApp("KScope-PC"), (r, s) => [s.ok, r.started === "KScope-PC", !r.vox]),
+    ...[1, 2, 3, 4, 5].map(n => quickCase(`apps: ${name}, key ${n} lost`, { apps, lose: [n] }, k => k.startApp("KScope-PC"), (r, s) => [s.ok, r.started === "KScope-PC"])),
+  ]),
+  ...[["one", { 0: "KScope-PC" }], ["three apps", { 0: "BroadcastFM", 1: "KScope-PC", 3: "Spectrum" }], ["with gaps", { 2: "Beam", 5: "BroadcastFM", 9: "Spectrum", 70: "KScope-PC", 71: "Snake" }]].flatMap(([name, apps]) => [
+    quickCase(`apps: v8, ${name}`, { apps, v8: true }, k => k.startApp("KScope-PC"), (r, s) => [s.ok, r.started === "KScope-PC"]),
+    ...[1, 2, 3, 4].map(n => quickCase(`apps: v8, ${name}, key ${n} lost`, { apps, v8: true, lose: [n] }, k => k.startApp("KScope-PC"), (r, s) => [s.ok, r.started === "KScope-PC"])),
+    ...[1, 2, 3, 4].map(n => quickCase(`apps: v8, ${name}, key ${n} late`, { apps, v8: true, late: n }, k => k.startApp("KScope-PC"), (r, s) => [s.ok, r.started === "KScope-PC"])),
+  ]),
+  ...[false, true].map(v8 => quickCase(`apps: names too long to read on the way${v8 ? ", v8" : ""}`, { apps: { 0: "Thirteen char", 1: "Fourteen chars", 2: "KScope-PC" }, v8 }, k => k.startApp("KScope-PC"), (r, s) => [s.ok, r.started === "KScope-PC"])),
+  quickCase("apps: from the spectrum", { apps: { 3: "KScope-PC" }, view: "spectrum" }, k => k.startApp("KScope-PC"), (r, s) => [s.ok, r.started === "KScope-PC"]),
+  quickCase("apps: Service, F 7 is never pressed", {}, k => k.startApp("KScope-PC"), (r, s) => [!s.ok, s.text.includes("Fusion"), !r.vox, !r.log.length, r.asked === 3]),
+  quickCase("apps: the radio can't start it", { apps: { 0: "KScope-PC" } }, k => { k.tuner.link.broken = true; return k.startApp("KScope-PC"); }, (r, s) => { clearInterval(r.repeat); return [!s.ok, s.text.includes("couldn't start"), !r.started]; }),
+  quickCase("apps: not installed", { apps: { 0: "Beam" } }, k => k.startApp("KScope-PC"), (r, s) => [!s.ok, s.text.includes("isn't on the radio yet"), !r.log.length, r.asked === APP_PLACES]),
   quickCase("spectrum, F key lost", { lose: [1] }, k => k.spectrum(), (r, s) => [s.ok, r.view === "spectrum"]),
   quickCase("hold with a saved channel on the main screen", { ...SPECTRUM_145, channel: true }, k => new HoldKeys(k.tuner).start(GB3WR, null), (r, s) => [!s.ok, s.text.includes("saved channel"), r.view === "spectrum"]),
   quickCase("hold with very fine steps", { ...SPECTRUM_145, step: 1 }, k => new HoldKeys(k.tuner).start(GB3WR, null), (r, s) => [!s.ok, s.text.includes("2.5k"), !r.log.length]),

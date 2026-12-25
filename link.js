@@ -13,12 +13,21 @@ const CABLE_STORE = "uvk1-cable";  // USB IDs of the chosen 2-pin cable
 const IN_USE_STORE = "uvk1-in-use";  // changes when a tab takes the radio; the others then let go
 const TAKEOVER_MS = 1500;            // time for another tab to let go before reporting a problem
 const KEEPALIVE_MS = 200, RETRY_MS = 1000, SILENCE_MS = 3000;
-// If nudging hasn't filled the screen by FILL_MS, stop pinging until the radio has been quiet
-// for QUIET_MS. It then drops the old connection and starts the next one with a whole screen.
-const FILL_MS = 2500, QUIET_MS = 1200;
+// After a page refresh the screen arrives in parts. Nudging hurries them along on the radio's own screens, but not in its apps,
+// such as v8's spectrum. With fewer than NUDGED_FRAMES in FILL_MS it isn't working, or if parts are still missing after
+// FILL_LONG_MS: then stop pinging until the radio goes quiet. It drops the old connection and starts the next with a whole screen.
+// Quiet is QUIET_MS, or for the first try three times the usual gap between frames. After GIVE_UP_MS show what there is.
+const FILL_MS = 600, NUDGED_FRAMES = 12, FILL_LONG_MS = 2500, QUIET_MS = 1200, SHORT_QUIET_MS = 300, GIVE_UP_MS = 8000;
+const FILLING_STATUS = "Getting the radio's screen";
 
 // Asking for the firmware version stops the screen for a moment (20 of the radio's 10 ms rounds), so keys wait.
 const VERSION_TRIES = 3, VERSION_RETRY_MS = 2000, VERSION_PAUSE_MS = 400;
+
+// While KScope-PC runs on the radio it has the USB-C port: no screen comes and no keys go. A radio that sends no screen is asked if it is there.
+const APP_ASK_MS = 1500, APP_EVERY_MS = 1000, APP_QUIET_MS = 2500, APP_GONE_MS = 6000;
+const APP_STATUS = "Computer sound is on";
+
+const APP_PLACES = 96, PLACE_MS = 600;  // for apps in the radio (v7 has 64), and how long it gets to tell what is in one
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -34,6 +43,15 @@ class RadioLink {
     this.frameCount = 0;
     this.firmware = null;      // such as "F4HWN v7.0.0", once the radio has said so
     this.idle = () => true;    // false while something is pressing keys
+    this.still = () => false;  // true if the radio only sends the screen it shows when that changes
+    this.inApp = () => false;  // true while the radio has an app open, which leaves questions such as the version unanswered
+    this.appStatus = APP_STATUS;
+    this.app = null;           // while KScope runs on the radio: its last { version, listening, units, level, fm }
+    this.onApp = () => {};     // called when that changes
+    this.onSound = () => {};   // called with each piece of sound it sends
+    this.onSweep = () => {};   // called with each part of a sweep, or a frequency it now skips
+    this.writer = null;
+    this.onPlace = null;       // while an answer about an app is awaited
     this.missing = 128;        // screen chunks not received yet
     this.keys = [];
     this.port = null;
@@ -103,11 +121,43 @@ class RadioLink {
     this.wanted = false;
     this.stopStatus = status;
     this.wake();
+    if (this.app) {
+      this.sendApp(KSCOPE.stop());
+      await sleep(100);
+    }
     if (this.reader) await this.reader.cancel().catch(() => {});
   }
 
   press(key, long = false) {
     if (this.connected) this.keys.push([key, long]);  // never queue for later connections
+  }
+
+  // What is in one of the radio's places for apps, or null if it doesn't say.
+  async askPlace(place) {
+    if (!this.connected || !this.writer) return null;
+    const reader = new AppReader();
+    try {
+      return await Promise.race([sleep(PLACE_MS).then(() => null), new Promise(resolve => {
+        this.onPlace = data => { const answer = reader.feed(data); if (answer?.place === place) resolve(answer); };
+        this.writer.write(askAppPacket(place)).catch(() => {});
+      })]);
+    } finally {
+      this.onPlace = null;
+    }
+  }
+
+  // Commands for KScope, only while it is there.
+  sendApp(...commands) {
+    if (this.app && this.writer) this.writer.write(new Uint8Array(commands.flat())).catch(() => {});
+  }
+
+  setApp(app) {
+    const was = this.app;
+    this.app = app;
+    if (!app) this.appStatus = APP_STATUS;
+    if (app) this.set(false, this.appStatus);
+    if (app || was) this.onApp();
+    if (!app !== !was) this.onChange();
   }
 
   async knownPort() {
@@ -141,28 +191,54 @@ class RadioLink {
       return;
     }
     const reader = this.reader = port.readable.getReader();
-    const writer = port.writable.getWriter();
-    const decoder = new FrameDecoder(), versions = new VersionReader();
+    const writer = this.writer = port.writable.getWriter();
+    let decoder = new FrameDecoder(), scope = new KscopeReader(), lastApp = 0, lastAsk = 0;
+    const versions = new VersionReader();
     let asked = 0, nextAsk = 0;
     this.firmware = null;
     let lastFrame = performance.now(), nextKey = 0, open = true;
     this.set(false, "Port open, waiting for the radio");
 
     const started = performance.now();
-    let resting = false, rested = false;
+    let first = 0, frames = 0;  // since the first frame of an incomplete screen, or since the last rest
+    let since = 0, resting = false, rests = 0, shown = false;
+    const askApp = () => {
+      const now = performance.now();
+      if (this.kind !== "usb" || (this.connected && this.still()) || now - lastAsk < APP_EVERY_MS || (!this.app && now - lastFrame < APP_ASK_MS)) return;
+      lastAsk = now;
+      writer.write(new Uint8Array(KSCOPE.hello())).catch(() => {});
+    };
     const ping = () => {
       const now = performance.now();
-      if (!rested && !resting && decoder.missing.size && lastFrame > started && now - started > FILL_MS) resting = true;
+      askApp();
+      if (this.app) {
+        if (now - lastApp < APP_QUIET_MS) return;
+        if (now - lastApp > APP_GONE_MS) this.setApp(null);
+      }
+      if (first && !shown && now - first > GIVE_UP_MS) {
+        shown = true;
+        this.set(true, "Connected");
+      }
+      if (since && !resting && decoder.missing.size && ((now - since > FILL_MS && frames < NUDGED_FRAMES) || now - since > FILL_LONG_MS)) {
+        resting = true;
+        since = now;
+        frames = 0;
+      }
       if (resting) {
-        if (now - lastFrame < QUIET_MS) return;
+        const usual = frames >= 8 ? 3 * (lastFrame - since) / frames : QUIET_MS;
+        if (now - lastFrame < (rests ? QUIET_MS : Math.min(QUIET_MS, Math.max(SHORT_QUIET_MS, usual)))) return;
         resting = false;
-        rested = true;
+        rests++;
+        since = frames = 0;
       }
       writer.write(KEEPALIVE).catch(() => {});
-      if (now - lastFrame > SILENCE_MS) {
-        this.set(false, "Port open, but the radio is not sending its screen"
-          + (this.kind === "cable" ? ". Check the radio is on and the plug is pushed fully in" : ""));
-      }
+      if (this.app || now - lastFrame < SILENCE_MS) return;
+      // Apps on the radio, such as Fusion's FM radio, send their screen only when it changes, and take keys all the while.
+      // A radio that is switched off closes its USB port, but not the 2-pin cable's.
+      if (this.connected && this.still()) return;
+      if (this.connected && this.kind === "usb") this.set(true, "Connected. The radio's screen hasn't changed for a while");
+      else this.set(false, "Port open, but the radio is not sending its screen. "
+        + (this.kind === "cable" ? "Check the radio is on and the plug is pushed fully in" : "If FM radio or another app is open on it, press EXIT on the radio"));
     };
     const sendKeys = () => {
       const now = performance.now();
@@ -174,11 +250,11 @@ class RadioLink {
     // After a page refresh the radio may think it is still connected and send only
     // changes, leaving gaps. Nudge it until every part of the screen has arrived.
     const nudge = () => {
-      if (decoder.missing.size && !resting) writer.write(NUDGE).catch(() => {});
+      if (decoder.missing.size && !resting && !this.app) writer.write(NUDGE).catch(() => {});
     };
     const askVersion = () => {
       const now = performance.now();
-      if (this.firmware || asked >= VERSION_TRIES || now < nextAsk || now < nextKey || !this.connected || decoder.missing.size || this.keys.length || !this.idle()) return;
+      if (this.inApp() || this.firmware || asked >= VERSION_TRIES || now < nextAsk || now < nextKey || !this.connected || decoder.missing.size || this.keys.length || !this.idle()) return;
       writer.write(ASK_VERSION).catch(() => {});
       asked++;
       nextAsk = now + VERSION_RETRY_MS;
@@ -191,16 +267,42 @@ class RadioLink {
       while (open) {
         const { value, done } = await reader.read();
         if (done) break;
+        this.onPlace?.(value);
+        if (this.app || performance.now() - lastFrame > APP_ASK_MS) {
+          for (const { state, sound, points, skipped } of scope.feed(value)) {
+            lastApp = performance.now();
+            if (state) this.setApp(state);
+            else if (this.app && sound) this.onSound(sound);
+            else if (this.app) this.onSweep(points, skipped);
+          }
+          if (this.app && performance.now() - lastApp < APP_QUIET_MS) {
+            askApp();  // here as well: a hidden page's timers are slow, and KScope stops if it hears nothing for 5 s
+            decoder = new FrameDecoder();
+            continue;
+          }
+        }
         if (asked && !this.firmware) {
           this.firmware = versions.feed(value);
           if (this.firmware) this.onChange();
         }
-        const frames = decoder.feed(value);
-        if (!frames.length) continue;
+        const received = decoder.feed(value);
+        if (!received.length) continue;
         lastFrame = performance.now();
+        first ||= lastFrame;
+        since ||= lastFrame;
+        frames += received.length;
         this.missing = decoder.missing.size;
-        this.frame = frames[frames.length - 1];
-        this.frameCount += frames.length;
+        this.frameCount += received.length;
+        if (!this.missing) shown = true;
+        if (!shown) {  // half a screen can't be read, by people or by the buttons
+          if (!this.app) this.set(false, FILLING_STATUS);
+          continue;
+        }
+        this.frame = received[received.length - 1];
+        if (this.app) {
+          this.setApp(null);
+          scope = new KscopeReader();
+        }
         this.set(true, "Connected");
         this.onChange();
       }
@@ -208,7 +310,8 @@ class RadioLink {
       open = false;  // unplugged or switched off
     } finally {
       timers.forEach(clearInterval);
-      this.reader = null;
+      this.reader = this.writer = null;
+      this.setApp(null);
       reader.releaseLock();
       await writer.abort().catch(() => {});
       writer.releaseLock();

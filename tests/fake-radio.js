@@ -10,8 +10,12 @@ class FakeRadio {
   // main: the VFO, as { mhz: 135.1, step: "8.33K", width: "WIDE", mode: 1 }; the spectrum then opens around it, as on the radio.
   // tuned: the main screen in full, with typing, as { units: 14550000, bands: { F3: { step: 1250, mode: 0 } } }; bands not given are 12.5k FM.
   // have no effect; late: this one takes 1.9 s. covered: a signal is drawn over the listening bandwidth; "gone": it can't be made out at all. app: false if it isn't installed.
-  constructor({ view = "main", countIndex = 1, step = 12, mode = 0, width = 0, start = 14413125, lose = [], covered = false, app = true, locked = false, gainMenu = false, delay = 20, late = 0, entry = "", vfo = 1, rxMode = 2, squelch = 1, channels = false, channel = false, modeItem = 12, wipe = 230, flipped = false, rxItem = 53, main = null, tuned = null, fm = {}, jump, auto = true, noLine = false, level = -122, sense = 1, floor = -130 } = {}) {
-    Object.assign(this, { view, countIndex, step, mode, width, start, lose, covered, app, locked, gainMenu, delay, late, entry, vfo, rxMode, squelch, channels, flipped, rxItem, main, modeItem });
+  constructor({ view = "main", countIndex = 1, step = 12, mode = 0, width = 0, start = 14413125, lose = [], covered = false, app = true, locked = false, gainMenu = false, delay = 20, late = 0, entry = "", vfo = 1, rxMode = 2, squelch = 1, channels = false, channel = false, modeItem = 12, wipe = 230, flipped = false, rxItem = 53, main = null, tuned = null, fm = {}, jump, auto = true, noLine = false, level = -122, sense = 1, floor = -130, apps = null, v8 = false } = {}) {
+    this.apps = apps;  // Fusion: { place: name }. null is the Service edition, where F 7 is VOX
+    this.v8 = v8;
+    this.chosen = Number(Object.keys(apps ?? { 0: 0 })[0]);
+    this.app = null;  // KScope, once it runs
+    Object.assign(this, { view, countIndex, step, mode, width, start, lose, covered, spectrumApp: app, locked, gainMenu, delay, late, entry, vfo, rxMode, squelch, channels, flipped, rxItem, main, modeItem });
     this.wipe = wipe;
     this.typed = "";
     this.tuned = tuned && { units: tuned.units, bands: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => [`F${n}`, { step: 1250, mode: 0, ...tuned.bands?.[`F${n}`] }])) };
@@ -50,6 +54,12 @@ class FakeRadio {
       this.handle(key, long);
       this.show();
     }, this.due - performance.now());
+  }
+
+  async askPlace(place) {
+    await sleep(this.apps ? 20 : 100);
+    this.asked = (this.asked ?? 0) + 1;
+    return this.apps && { place, name: this.apps[place] ?? "" };
   }
 
   get band() { return this.tuned.bands[bandLabel(this.tuned.units)]; }
@@ -114,7 +124,7 @@ class FakeRadio {
       if (key === KEY.MENU) { this.view = "categories"; this.digits = ""; setTimeout(() => { this.digits = ""; }, this.wipe); }
       if (!this.fKey) return;
       this.fKey = false;
-      if (key === KEY.N5 && this.app) {
+      if (key === KEY.N5 && this.spectrumApp) {
         this.view = "spectrum";
         if (this.tuned) {
           this.start = this.tuned.units - (64 >> this.countIndex) * FAKE_STEPS[this.step];
@@ -125,10 +135,17 @@ class FakeRadio {
           this.mode = this.main.mode;
         }
       }
-      if (key === KEY.N0 && this.app) { this.view = "fm"; this.fmApp ??= new FakeFm(this.fmOptions); this.fmApp.open = true; }
+      if (key === KEY.N0 && this.spectrumApp) { this.view = "fm"; this.fmApp ??= new FakeFm(this.fmOptions); this.fmApp.open = true; }
       if (key === KEY.N4) this.view = "finder";
+      if (key === KEY.N7) { if (this.apps) { this.view = "apps"; this.digits = ""; this.repeat = setInterval(() => this.show(), 300); } else this.vox = !this.vox; }
       if (key === KEY.N8) this.light = this.light === "on" ? "off" : "on";
       if (key === KEY.UP || key === KEY.DOWN) this.squelch = Math.min(9, Math.max(0, this.squelch + ((key === KEY.UP) !== this.flipped ? 1 : -1)));
+    } else if (this.view === "apps") {
+      const places = Object.keys(this.apps).map(Number).sort((a, b) => a - b), step = { [KEY.DOWN]: 1, [KEY.UP]: places.length - 1 }[key];
+      if (step) this.chosen = places[(places.indexOf(this.chosen) + step) % places.length];
+      if (key === KEY.EXIT) this.view = "main";
+      if (key === KEY.MENU && this.broken) this.view = "broken";
+      else if (key === KEY.MENU) { this.started = this.apps[this.chosen]; this.connected = false; clearInterval(this.repeat); setTimeout(() => { this.app = { version: "1.0.1" }; }, 1500); }
     } else if (this.view === "finder") {
       if (key === KEY.EXIT) this.view = "main";
     } else if (this.view === "categories" || this.view === "list") {
@@ -193,6 +210,21 @@ class FakeRadio {
     }
     const screen = this.view === "spectrum" ? spectrumScreen(SPECTRUM_CASES[0]).screen : new Uint8Array(SCREEN_BYTES);
     const { put, tiny, small, medium } = fakePen(screen);
+    if (this.view === "apps") {
+      const places = Object.keys(this.apps).map(Number).sort((a, b) => a - b);
+      if (!places.includes(this.chosen)) this.chosen = places[0];
+      const at = places.indexOf(this.chosen), top = Math.max(0, at - 4), dots = [], [from, to] = this.v8 ? [24, 105] : [19, 102];
+      for (let x = 2; x < 126; x++) put(x, 8, 8);
+      places.slice(top, top + 5).forEach((place, i) => {
+        // v8 numbers the list from 1 whatever the places, with three digits.
+        small(this.v8 ? String(top + i + 1).padStart(3, "0") : String(place + 1).padStart(2, "0"), 2, 16 + i * 8);
+        small(this.v8 ? this.apps[place].slice(0, 11) : this.apps[place], from + 2, 16 + i * 8);
+        if (place === this.chosen) dots.push(16 + i * 8);
+      });
+      const flip = (x, y) => { screen[y * 16 + (x >> 3)] ^= 1 << (x & 7); };
+      for (const y of dots) for (let x = from; x <= to; x++) for (let r = x > from && x < to ? -1 : 0; r < (x > from && x < to ? 8 : 7); r++) flip(x, y + r);
+      return screen;
+    }
     if (this.view === "main") {
       if (this.fKey) F_KEY_ICON.match(/../g).forEach((h, i) => put(80 + i, 0, parseInt(h, 16)));
       const top = this.rxMode === 0 ? 8 : this.vfo ? 40 : 8, icon = (hex, x) => hex.match(/../g).forEach((h, i) => put(x + i, 0, parseInt(h, 16)));

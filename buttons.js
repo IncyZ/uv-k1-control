@@ -9,9 +9,9 @@ function bandRange({ from, count, step }) {
 
 // The buttons that press the radio's keys are off while a job is doing that, and without a radio.
 function updateButtons() {
-  const off = tuner.busy || !link.connected;
+  const off = tuner.busy || (!link.connected && !link.app);  // KScope takes the same clicks: see scope.js
   for (const button of document.querySelectorAll("#quick button, #bands .radio, #fm .radio, #fmList .play, #hold")) button.disabled = off;
-  for (const button of document.querySelectorAll(".move, .nudge")) button.disabled = off && !(tuner.moving && link.connected);
+  for (const button of document.querySelectorAll(".move, .nudge")) button.disabled = off && !(tuner.moving && (link.connected || link.app));
   for (const button of document.querySelectorAll("#fm .playing")) button.disabled = off || !$("fmPower").classList.contains("on");
 }
 

@@ -1,7 +1,8 @@
-# Drives the real page in headless Edge. Usage: python check.py OUTPUT_FOLDER [sim] [refresh | cable | names | quick | fm] [basic]
+# Drives the real page in headless Edge. Usage: python check.py OUTPUT_FOLDER [sim] [refresh | cable | names | quick | fm] [basic | app]
 # "sim" uses simradio.py; without it the real radio on COM3 is used (nothing else may hold the port).
 # "cable" checks the 2-pin cable option; use it with sim.
 # "basic" makes the simulated firmware lack the nudge request.
+# "app", with refresh: the radio has an app such as v8's spectrum open, which nudging doesn't hurry.
 # "refresh" times how long the whole screen takes to arrive after a page refresh.
 # "names" checks the station names, lockouts and layout, with tests/fake-radio.js in place of the radio; use it with sim.
 # "quick" does the same for the quick buttons, and "fm" for the FM radio panel. They can run side by side.
@@ -12,7 +13,7 @@ import base64, json, pathlib, subprocess, sys, tempfile, threading, time, urllib
 import serial, websocket
 S = sys.argv[1]
 if "sim" in sys.argv: import simradio; serial.Serial = simradio.Serial
-PORT = 9377 + 2 * ("refresh" in sys.argv) + 4 * ("cable" in sys.argv) + 8 * ("basic" in sys.argv) + 16 * ("names" in sys.argv) + 32 * ("quick" in sys.argv) + 64 * ("fm" in sys.argv) + 128 * ("part2" in sys.argv) + 256 * ("part3" in sys.argv)
+PORT = 9377 + 2 * ("refresh" in sys.argv) + 4 * ("cable" in sys.argv) + 8 * ("basic" in sys.argv) + 16 * ("names" in sys.argv) + 32 * ("quick" in sys.argv) + 64 * ("fm" in sys.argv) + 128 * ("part2" in sys.argv) + 256 * ("part3" in sys.argv) + 512 * ("app" in sys.argv)
 ROOT_PATH = pathlib.Path(__file__).resolve().parents[2]; ROOT = ROOT_PATH.as_uri() + "/"
 prof = tempfile.mkdtemp(dir=S)
 # "names" starts on the page: in a tab that started as about:blank, Edge refuses full screen ("not granted").
@@ -93,7 +94,7 @@ try:
         print("  full screen, before:", big()); mouse("$('fullScreen')"); time.sleep(1); print("  full screen, on:", big()); shot("w_full.png")
         was = len(log); key("5", "Digit5"); time.sleep(.6); key("Escape", "Escape"); time.sleep(.6); print("  full screen, keys sent (only 5, not EXIT):", [k for k in log[was:] if k[:4] == "aa55"])
         ev("document.fullscreenElement && document.exitFullscreen()"); time.sleep(.6); print("  full screen, off:", big()); key("Escape", "Escape"); time.sleep(.4)
-        for version in (b"F4HWN v8.0.0", None):
+        for version in (b"F4HWN v9.0.0", None):
             ser.version = version; mouse("$('disconnect')"); time.sleep(.6); print("  firmware, disconnected:", look()); mouse("$('connect')"); time.sleep(4 if version else 8); print("  firmware,", version, look(), "keys", ev("link.keys.length")); shot("w_version.png") if version else None
     if any(a in sys.argv for a in ("names", "quick", "fm")):
         call("Emulation.setDeviceMetricsOverride", width=1300, height=1080, deviceScaleFactor=1, mobile=False)
@@ -250,13 +251,16 @@ try:
         print("after refresh, no click: baud", ev("baud"), "asked again", ev("window.asked ?? null"), state(), "missing", ev("link.missing"))
         mouse("$('disconnect')"); time.sleep(.8); mouse("$('connect')"); time.sleep(2); print("click asks again:", ev("window.asked ?? null"), state()); print("errors:", errors); raise SystemExit
     if "refresh" in sys.argv:
-        ser.static = True; ser.basic = "basic" in sys.argv; time.sleep(1)
+        ser.app = "app" in sys.argv; ser.static = not ser.app; ser.basic = "basic" in sys.argv; time.sleep(1)
         for attempt in range(3):
             call("Page.navigate", url=ROOT + "index.html"); time.sleep(.2)
             while not ev("document.readyState === 'complete' && typeof link === 'object'"): time.sleep(.05)
             mouse("document.getElementById('connect')"); t0 = time.time()
-            while (left := ev("link.frame ? link.missing : 128")) and time.time() - t0 < 12: time.sleep(.02)
-            print(f"refresh {attempt + 1}: {time.time() - t0:.1f}s, missing {left}")
+            seen = set()
+            while (left := ev("link.missing")) and time.time() - t0 < 25: seen.add(ev("link.status + (link.frame ? ', HALF A SCREEN SHOWN' : '')")); time.sleep(.02)
+            print(f"refresh {attempt + 1}: {time.time() - t0:.1f}s, missing {left}, meanwhile {sorted(seen)}")
+        ev("link.inApp = () => true; link.disconnect()"); time.sleep(.5); mouse("document.getElementById('connect')"); time.sleep(9); print("version, with an app open:", ev("link.firmware"), state())
+        ev("link.inApp = () => false"); time.sleep(1.5); print("app closed:", ev("link.firmware"), ev("$('radioFirmware').textContent"))
         time.sleep(1.5); print(state()); shot("r_full.png"); print("errors:", errors); raise SystemExit
     a = ink(); key("5", "Digit5"); time.sleep(1); b = ink(); shot("w_five.png"); print("ink before/after key 5:", a, b, log)
     if b < a * .5:

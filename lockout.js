@@ -43,6 +43,7 @@ function lockOut(minutes) {
   if (old) old.until = until;
   else lockouts.push({ units: heard.units, name: heard.stations[0]?.name ?? "", until, sent: false });
   saveLockouts();
+  if (link.app) live.locks();
 }
 
 // Called while the spectrum listens to a signal. True if it is locked out, after pressing SIDE 1 to leave it.
@@ -67,6 +68,7 @@ function endLockouts(ended, when) {
   if (ended.some(l => l.sent)) radioSkips = when === "now" ? when : radioSkips || when;
   lockouts = lockouts.filter(l => !ended.includes(l));
   saveLockouts();
+  if (link.app) live.locks();
   checkLockouts();
 }
 

@@ -12,7 +12,7 @@
 <body>
   <header>
     <h1>UV-K1 Control</h1>
-    <span id="firmware" title="This control panel is set up for this firmware: Service edition, f4hwn.service.v7.0.0.bin">F4HWN v7.0.0 Service</span>
+    <span id="firmware" title="This control panel is set up for this firmware: Fusion edition, f4hwn.fusion.v8.0.0.bin. It also works with v7.0.0">F4HWN v8.0.0 Fusion</span>
     <span id="radioFirmware" role="status" hidden></span>
     <span id="status" role="status"></span>
     <span id="fps"></span>
@@ -34,6 +34,7 @@
     <div id="left">
       <div id="screenBox">
         <canvas id="screen" role="img" aria-label="Radio screen"></canvas>
+        <canvas id="live" role="img" aria-label="Live spectrum. Click a signal to listen to it" hidden></canvas>
         <div id="controls" role="group" aria-label="Spectrum settings" hidden></div>
         <div id="under">
           <div id="moveDown" class="moves" role="group" aria-label="Move the spectrum down" hidden></div>
@@ -50,6 +51,7 @@
           <p id="moveStatus" role="status"></p>
         </div>
       </div>
+      <div id="lists">
       <section id="bands" aria-label="Favourite bands">
         <div id="bandHead">
           <h2>Favourite bands</h2>
@@ -92,6 +94,20 @@
           <p id="listStatus" role="status"></p>
         </details>
       </section>
+      <section id="log" aria-label="Activity log">
+        <div id="logHead">
+          <h2>Activity log</h2>
+          <button id="logStart" class="primary" title="Notes every signal that is heard: time, frequency, name and length. With Computer sound it records them too">Start</button>
+        </div>
+        <p id="logStatus" role="status"></p>
+        <ul id="logList" hidden></ul>
+        <div id="logButtons">
+          <button id="logPlay" title="Plays what you haven't heard yet, the oldest first">Play new</button>
+          <button id="logSave" title="Saves the list as a file for Excel">Save list</button>
+          <button id="logClear" title="Deletes the list and its sounds">Clear</button>
+        </div>
+      </section>
+      </div>
     </div>
     <aside>
       <div>
@@ -150,10 +166,39 @@
           </div>
           <ul id="fmList"></ul>
         </section>
+        <details id="sound" open hidden>
+          <summary>Computer sound over USB-C</summary>
+          <div id="soundPanel">
+            <button id="liveSweep" class="primary">Sweep</button>
+            <form id="soundTune">
+              <button type="button" id="soundDown" title="One step down">−</button>
+              <input id="soundMhz" inputmode="decimal" autocomplete="off" value="145.500" aria-label="Frequency in MHz">
+              <button type="button" id="soundUp" title="One step up">+</button>
+              <button id="soundListen" class="primary">Listen</button>
+            </form>
+            <div id="soundRow">
+              <select id="soundMode" aria-label="How to listen">
+                <option value="auto" title="AM on the aircraft bands, FM on the others">Auto</option>
+                <option value="FM">FM 12.5k</option>
+                <option value="WFM">FM 25k</option>
+                <option value="AM">AM</option>
+                <option value="USB">USB</option>
+              </select>
+              <label title="Sound from before the radio's own filter. Harsher to listen to, but better for decoding data. FM only"><input type="checkbox" id="soundRaw"> Raw</label>
+              <button id="soundRecord" title="Records what gets through the squelch, and saves it as a WAV file">Record</button>
+            </div>
+            <label class="slide">Volume <input type="range" id="soundVolume" min="0" max="100" value="60"></label>
+            <label class="slide">Squelch <input type="range" id="soundSquelch" min="-130" max="-40" value="-130"><span id="soundSquelchText">Off</span></label>
+            <div class="slide">Signal <meter id="soundLevel" min="-130" max="-40" value="-130" aria-label="Signal"></meter><span id="soundLevelText"></span></div>
+          </div>
+          <p id="soundStatus" role="status"></p>
+          <ul id="soundNames" aria-label="Who uses this frequency"></ul>
+        </details>
         <details id="morse">
           <summary>Morse decoder</summary>
           <div id="morseTop">
             <select id="morseInput" aria-label="Where the sound comes from">
+              <option value="radio">Computer sound over USB-C</option>
               <optgroup id="morseDevices" label="Sound input"><option value="">Usual sound input</option></optgroup>
               <optgroup label="Without the radio">
                 <option value="example">Play an example</option>
@@ -176,10 +221,32 @@
             <button id="morseAuto" title="Finds the pitch by itself again" hidden>Any pitch</button>
           </div>
         </details>
+        <details id="packet">
+          <summary>Packet data</summary>
+          <div id="packetTop">
+            <select id="packetWhere" aria-label="Where to listen for packets">
+              <option value="144.950">144.950 · packet network</option>
+              <option value="144.9375">144.9375 · packet network</option>
+              <option value="144.925">144.925 · packet network</option>
+              <option value="144.800">144.800 · APRS positions</option>
+              <option value="145.825">145.825 · Space Station</option>
+              <option value="">The frequency in Computer sound</option>
+            </select>
+            <button id="packetStart" class="primary" title="Listens there over USB-C, and reads what is sent">Start</button>
+          </div>
+          <p id="packetStatus" role="status"></p>
+          <ul id="packetText" aria-label="Packets"></ul>
+          <div id="packetButtons">
+            <button id="packetClear">Clear</button>
+            <button id="packetSave">Save text</button>
+            <button id="packetSound" title="Saves the last minute as a sound file, to find out what couldn't be read">Save last minute's sound</button>
+          </div>
+        </details>
       </div>
     </aside>
   </main>
   <script src="protocol.js"></script>
+  <script src="kscope.js"></script>
   <script src="link.js"></script>
   <script src="fonts.js"></script>
   <script src="text.js"></script>
@@ -204,7 +271,13 @@
   <script src="hold.js"></script>
   <script src="lockout.js"></script>
   <script src="morse.js"></script>
+  <script src="scope.js"></script>
+  <script src="live-keys.js"></script>
+  <script src="radio-sound.js"></script>
   <script src="morse-panel.js"></script>
+  <script src="packet.js"></script>
+  <script src="packet-panel.js"></script>
+  <script src="log.js"></script>
   <script src="settings.js"></script>
   <script src="start.js"></script>
 </body>

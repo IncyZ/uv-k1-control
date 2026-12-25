@@ -1,0 +1,48 @@
+--- a/app/build.sh	2026-12-24 21:19:13.788504500 +0000
++++ b/app/build.sh	2026-12-24 21:19:13.833062400 +0000
+@@ -11,7 +11,7 @@
+ command -v arm-none-eabi-gcc >/dev/null 2>&1 && { CC=arm-none-eabi-gcc; OBJCOPY=arm-none-eabi-objcopy; }
+ APP=kscope
+ APP_NAME="KScope-PC"
+-APP_VER="1.0.1"
++APP_VER="1.0.1x"                               # x: with UV-K1 Control's EXIT command
+ APP_API_MIN=4                                  # the memory-channel service (mr)
+ CFLAGS="-mcpu=cortex-m0plus -mthumb -Oz -fno-tree-sink -fno-reorder-blocks -fno-move-loop-invariants -fno-ipa-cp -fno-rerun-cse-after-loop -fno-expensive-optimizations -fno-tree-loop-im -std=gnu11 -ffreestanding -fno-builtin -fno-common \
+   -fomit-frame-pointer -ffunction-sections -fdata-sections -Wall -Wextra -fno-tree-vrp -I$SDK -I. -DAPP_VER_STR=\"$APP_VER\""
+--- a/app/kscope.h	2026-12-24 21:19:13.625323400 +0000
++++ b/app/kscope.h	2026-12-24 21:19:13.665227000 +0000
+@@ -15,7 +15,7 @@
+ #define SKIP_MAX    32u                        /* skipped range frequencies (channels: a threshold of 255) */
+ 
+ /* frames: AB CD type len payload sum (sum = type + len + payload, 8 bits) */
+-enum { C_HELLO = 1, C_RANGE, C_LIST_CLEAR, C_LIST_ADD, C_LIST_START, C_CHANNELS, C_RULE, C_LISTEN, C_RESUME, C_SKIP, C_PAUSE, C_STAY, C_SQ, C_ALIVE, C_THR, C_AMP_UNUSED, C_UNSKIP, C_STOP, C_SQM_UNUSED, C_RX, C_FM, C_FMCH, C_AUDIO };   /* 20: the receiver's mode / filter / gain; 21: broadcast FM by the BK1080 */   /* 16, 19: 0.7-0.8 only */
++enum { C_HELLO = 1, C_RANGE, C_LIST_CLEAR, C_LIST_ADD, C_LIST_START, C_CHANNELS, C_RULE, C_LISTEN, C_RESUME, C_SKIP, C_PAUSE, C_STAY, C_SQ, C_ALIVE, C_THR, C_AMP_UNUSED, C_UNSKIP, C_STOP, C_SQM_UNUSED, C_RX, C_FM, C_FMCH, C_AUDIO, C_EXIT };   /* 24 EXIT: added by UV-K1 Control, not in KScope */   /* 20: the receiver's mode / filter / gain; 21: broadcast FM by the BK1080 */   /* 16, 19: 0.7-0.8 only */
+ enum { R_INFO = 0x81, R_POINTS, R_CHANNEL, R_STATE, R_HIT_UNUSED, R_END, R_LISTNAME, R_SKIPPED, R_FMCH };   /* 0x85 HIT: up to 0.3 (the page follows STATE now) */
+ #define P_STRIDE4 0x20u                         /* POINTS: every 4th point (an interlaced pass) */
+ #define P_END     0x40u                         /* POINTS: the last frame of a sweep */
+@@ -52,6 +52,7 @@
+     uint32_t lastrx;                            /* the last frame from the page: none for 5 s = no computer */
+     uint8_t  cthr[APP_MR_COUNT];                /* each channel's own threshold from the page, by its place in the sweep (0: the common one, 255: skipped) */
+     char     gname[13];                         /* the group's name, from the page */
++    uint8_t  quit;                              /* UV-K1 Control: the page asked to close the app (a byte that was padding: no offset moves) */
+     uint32_t skip[SKIP_MAX];
+     uint8_t  pkt[4 + CHUNK];                    /* a POINTS frame: kind, first index, n, then the levels */
+     uint8_t  rx[80]; uint8_t rxn;
+--- a/app/kscope_app.c	2026-12-24 21:19:13.704261500 +0000
++++ b/app/kscope_app.c	2026-12-24 21:19:13.747951600 +0000
+@@ -201,6 +201,7 @@
+     case C_RESUME: g.paused = 0; g.dirty = 1; if (g.mode == M_LISTEN) listen_off(); else send_state(); break;   /* 0.2.1: the screen too (while the sound streams it stood on PAUSED) */
+     case C_SKIP: if (g.mode == M_LISTEN) skip_it(); break;
+     case C_PAUSE: if (g.mode == M_LISTEN) listen_off(); g.paused = 1; g.dirty = 1; send_state(); break;   /* listening: it stops listening too */
++    case C_EXIT: g.quit = 1; break;                  /* UV-K1 Control: as the EXIT key, at the main loop's next turn */
+     case C_SQ: if (n) g.sq = p[0]; break;
+     case C_STOP: fm_play(0); g.mode = M_IDLE; g.dirty = 1; send_state(); break;   /* everything stops: idle (fm_play(0) ends a listening and the FM chip) */
+     case C_CHANNELS: case C_RX: case C_FMCH: case C_UNSKIP: case C_AUDIO: run(B_CMD); break;   /* 0.19: the rare ones are a blob in the assets (cmd_blob.c): it reads the frame in g.rx */
+@@ -268,6 +269,7 @@
+     uint32_t last_key = 0; uint8_t prev = api->get_key();
+     for (;;) {
+         poll_serial();
++        if (g.quit) { fm_play(0); break; }
+         const uint32_t now = api->ticks_ms();
+         if (g.mode == M_LISTEN) {
+             const uint8_t v = measure(); g.level = v;

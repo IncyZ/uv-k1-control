@@ -1,7 +1,7 @@
 // The page: live screen, keypad and keyboard shortcuts.
 "use strict";
 
-const MADE_FOR = "F4HWN v7.0.0";  // the firmware this page is set up for
+const MADE_FOR = ["F4HWN v8.0.0", "F4HWN v7.0.0"];  // the firmware this page is set up for, and one it also works with
 const LONG_PRESS_MS = 500;
 const NAMES_ROOM = 236;  // height kept free below the screen for a full list of station names
 const ARROWS_BESIDE_NAMES = 1150;  // narrower screens have the arrow buttons above the names
@@ -14,7 +14,7 @@ const KEYPAD = [
   ["MENU", "", KEY.MENU], ["▲", "", KEY.UP], ["▼", "", KEY.DOWN], ["EXIT", "", KEY.EXIT],
   ["1", "Band", KEY.N1], ["2", "A/B", KEY.N2], ["3", "VFO/MR", KEY.N3], ["*", "Scan", KEY.STAR],
   ["4", "FC", KEY.N4], ["5", "Spectrum", KEY.N5], ["6", "H/L", KEY.N6], ["0", "FM", KEY.N0],
-  ["7", "VOX", KEY.N7], ["8", "R", KEY.N8], ["9", "Call", KEY.N9], ["#", "F / Lock", KEY.F],
+  ["7", "Apps / VOX", KEY.N7], ["8", "R", KEY.N8], ["9", "Call", KEY.N9], ["#", "F / Lock", KEY.F],
   ["SIDE 1", "F1", KEY.SIDE1, 2], ["SIDE 2", "F2", KEY.SIDE2, 2],
 ];
 
@@ -33,9 +33,11 @@ const held = new Map();     // key -> long-press timer, or null once sent
 const pcKeys = new Map();   // physical PC key -> radio key
 let drawQueued = false;
 let lastCount = 0;
-let wasConnected = null;
+let wasUsable = null;
 
 link.idle = () => !tuner.busy && !held.size;
+link.still = () => !!link.frame && isFmRadio(link.frame.screen);
+link.inApp = () => link.still() || (!!link.frame && isSpectrum(link.frame.screen));
 
 // ---- Screen ----
 
@@ -63,6 +65,7 @@ function draw() {
   const unitX = !full && fits && withControls >= largest * SMALLEST_FOR_CONTROLS ? Math.min(largest, withControls) : largest;
   const unitY = Math.max(1, Math.round(unitX * 7 / 6));
   const canvas = $("screen");
+  if (link.app) placeLive(unitX, unitY, dpr);
   paint(canvas, link.frame ? link.frame.screen : new Uint8Array(SCREEN_BYTES), unitX, unitY, fmLabel(), receiving());
   canvas.style.width = `${canvas.width / dpr}px`;
   canvas.style.height = `${canvas.height / dpr}px`;
@@ -75,18 +78,18 @@ function draw() {
 
 // The radio doesn't say which edition it has, Service or Fusion.
 function showFirmware() {
-  const version = link.connected ? link.firmware : null, same = version === MADE_FOR, label = $("radioFirmware");
+  const version = link.connected ? link.firmware : null, same = MADE_FOR.includes(version), label = $("radioFirmware");
   const text = !version ? "" : same ? `Your radio has ${version.split(" ").pop()} ✓` : `Your radio has ${version}, so some buttons may not work`;
   if (label.textContent === text) return;
   label.textContent = text;
-  label.title = same ? "The radio doesn't say if it is the Service or Fusion edition" : `This page is made for ${MADE_FOR}, Service edition`;
+  label.title = same ? "The radio doesn't say if it is the Service or Fusion edition" : `This page is made for ${MADE_FOR.join(" and ")}`;
   label.classList.toggle("differs", !same);
   label.hidden = !version;
 }
 
 function update() {
-  if (link.frame) checkHeard(link.frame);  // not in draw(), which stops while the tab is in the background
-  checkFm();
+  if (link.frame && !link.app) checkHeard(link.frame);  // not in draw(), which stops while the tab is in the background
+  if (!link.app) checkFm();
   if (link.frame) strength.check(receiving());
   if (!drawQueued) {
     drawQueued = true;
@@ -95,26 +98,27 @@ function update() {
   const flags = link.connected && link.frame ? link.frame.flags : 0;
   const status = link.status + (flags & FLAG.SLEEP ? " (radio asleep)" : "");
   if ($("status").textContent !== status) $("status").textContent = status;
-  $("status").classList.toggle("on", link.connected);
+  $("status").classList.toggle("on", link.connected || !!link.app);
   showFirmware();
   $("tx").classList.toggle("on", !!(flags & FLAG.RED));
-  $("rx").classList.toggle("on", !!(flags & FLAG.GREEN));
-  $("connect").disabled = link.connected || !("serial" in navigator);
+  $("rx").classList.toggle("on", !!(flags & FLAG.GREEN) || (!!link.app && live.open));
+  $("connect").disabled = link.connected || !!link.app || !("serial" in navigator);
   $("disconnect").disabled = !link.running;
   $("kind").disabled = link.running;
-  $("save").disabled = !link.frame;
-  if (!link.connected) releaseAll();
-  if (wasConnected !== link.connected) {
-    wasConnected = link.connected;
-    for (const button of buttons.values()) button.disabled = !link.connected;
+  $("save").disabled = !link.frame && !link.app;
+  const usable = link.connected || !!link.app;
+  if (!usable) releaseAll();
+  if (wasUsable !== usable) {
+    wasUsable = usable;
+    for (const button of buttons.values()) button.disabled = !usable;
     updateButtons();
   }
 }
 
 function saveScreenshot() {
-  if (!link.frame) return;
-  const canvas = document.createElement("canvas");
-  paint(canvas, link.frame.screen, 6, 7, fmLabel(), receiving());
+  if (!link.frame && !link.app) return;
+  const canvas = link.app ? $("live") : document.createElement("canvas");
+  if (!link.app) paint(canvas, link.frame.screen, 6, 7, fmLabel(), receiving());
   canvas.toBlob(blob => download(blob, `uvk1-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.png`));
 }
 
@@ -128,12 +132,17 @@ function download(blob, name) {
 
 // ---- Keys: short press is sent on release, long press once the hold time passes ----
 
+// To the radio, or to the live spectrum while KScope runs there.
+function sendKey(key, long) {
+  if (link.app) liveKey(key, long); else if (!strength.beforeKey(key, long)) link.press(key, long);
+}
+
 function press(key) {
-  if (!link.connected || tuner.busy || held.has(key)) return;
+  if ((!link.connected && !link.app) || tuner.busy || held.has(key)) return;
   buttons.get(key).classList.add("down");
   held.set(key, setTimeout(() => {
     held.set(key, null);
-    if (!strength.beforeKey(key, true)) link.press(key, true);
+    sendKey(key, true);
   }, LONG_PRESS_MS));
 }
 
@@ -144,7 +153,7 @@ function release(key, send = true) {
   buttons.get(key).classList.remove("down");
   if (timer !== null) {
     clearTimeout(timer);
-    if (send && !strength.beforeKey(key, false)) link.press(key);
+    if (send) sendKey(key, false);
   }
 }
 
@@ -184,7 +193,7 @@ document.addEventListener("keydown", event => {
     saveScreenshot();
     return;
   }
-  if (event.ctrlKey || event.altKey || event.metaKey || !link.connected) return;
+  if (event.ctrlKey || event.altKey || event.metaKey || (!link.connected && !link.app)) return;
   if (event.key === "Escape" && document.fullscreenElement) return;  // leaves full screen, and isn't EXIT then
   // Leave typing, and Enter on a button the user tabbed to, to the page.
   if (event.target.closest("input, select")) return;

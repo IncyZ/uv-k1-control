@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Radio sound tests</title>
+<pre id="out"></pre>
+<script src="../protocol.js"></script>
+<script src="../kscope.js"></script>
+<script src="../link.js"></script>
+<script src="../morse.js"></script>
+<script src="fake-kscope.js"></script>
+<script>
+"use strict";
+let failed = 0;
+const out = document.getElementById("out");
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failed++;
+  out.textContent += `${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: got ${JSON.stringify(actual)}`}\n`;
+}
+const until = async (test, ms) => { const end = performance.now() + ms; while (!test() && performance.now() < end) await sleep(30); return !!test(); };
+const tone = (hz, rate, n) => Float32Array.from({ length: n }, (_, i) => Math.sin(2 * Math.PI * hz * i / rate));
+const size = list => Math.sqrt(list.reduce((a, v) => a + v * v, 0) / list.length * 2);
+
+(async () => {
+  // Commands, as in KScope's docs/PROTOCOL.md.
+  check("hello", KSCOPE.hello(), [0xAB, 0xCD, 1, 0, 1]);
+  check("listen, 433.5 AM", KSCOPE.listen(43350000, true), [0xAB, 0xCD, 8, 5, 0xF0, 0x77, 0x95, 0x02, 1, 0x0C]);
+  check("sound on, raw, 38.4k", KSCOPE.sound(2, true), [0xAB, 0xCD, 23, 1, 0x52, 0x6A]);
+  check("what it can tune", [1799999, 1800000, 62999999, 63000000, 83999999, 84000000, 130000000, 130000001].map(kscopeTunes), [false, true, true, false, false, true, true, false]);
+
+  // Frames in pieces of any size, with rubbish around them and one that is damaged.
+  const frame = (number, values, config = 0x45) => {
+    const f = [config, values.length, number & 255, number >> 8, 0];
+    for (let i = 0; i < values.length; i += 2) { const [a, b] = [values[i] + 2048, values[i + 1] + 2048]; f.push(a & 255, a >> 8 | (b & 15) << 4, b >> 4); }
+    return [0xA5, 0x5A, ...f, f.reduce((x, y) => x + y, 0) & 255];
+  };
+  const bad = frame(8, [1, 2]); bad[8] ^= 1;
+  const bytes = [1, 0xAB, 0xA5, 0xAA, ...frame(65532, [-2048, 2047, 0, 5], 0x4D), ...kscopeFrame(0x84, 3, 0, 0xF0, 0x77, 0x95, 0x02, 70, 0, 101, 0, 0, 0, 0, 0, 0, 0, 0), ...bad, 0x5A, ...frame(4, [7, -7])];
+  const summary = found => found.map(({ state, sound }) => state ?? [sound.rate, sound.raw, sound.lost, sound.start, ...sound.samples]);
+  const expected = [[19200, false, 0, true, -2048, 2047, 0, 5], { version: "1.0.1", listening: true, units: 43350000, level: -90, fm: 0 }, [19200, false, 4, false, 7, -7]];
+  for (const piece of [1, 3, 7, 1000]) {
+    const reader = new KscopeReader(), found = [];
+    for (let i = 0; i < bytes.length; i += piece) found.push(...reader.feed(new Uint8Array(bytes.slice(i, i + piece))));
+    check(`frames, ${piece} bytes at a time`, summary(found), expected);
+  }
+
+  // Sweeps.
+  check("range, rule, unskip, FM", [KSCOPE.range(11800000, 833, 128, 2), KSCOPE.rule(-110, true, 25, 13), KSCOPE.unskip(14550000), KSCOPE.fm(955)].map(f => f.slice(2, -1)),
+    [[2, 9, 192, 13, 180, 0, 65, 3, 128, 0, 2], [7, 4, 146, 0, 25, 13], [17, 4, 240, 3, 222, 0], [21, 2, 187, 3]]);
+  check("part of a sweep, and a skipped frequency", new KscopeReader().feed(new Uint8Array([...kscopeFrame(0x82, 0x60, 5, 1, 3, 0, 40, 60), ...kscopeFrame(0x88, 240, 3, 222, 0)])),
+    [{ points: { first: 261, stride: 4, levels: [null, -120, -100], last: true } }, { skipped: 14550000 }]);
+
+  // Fewer samples a second: tones Morse uses stay as strong, and what is too high goes.
+  for (const rate of [9600, 19200, 38400]) {
+    const change = (hz, piece = 100) => { const r = new Resampler(rate, 8000), all = tone(hz, rate, rate), got = []; for (let i = 0; i < rate; i += piece) got.push(...r.feed(all.subarray(i, i + piece))); return got; };
+    const got = change(700);
+    check(`${rate} to 8000: length, strength`, [Math.abs(got.length - 8000) < 40, Math.abs(size(got.slice(200)) - 1) < 0.02], [true, true]);
+    check(`${rate} to 8000: in other pieces the same`, change(700, 37).slice(0, 7000).every((v, i) => Math.abs(v - got[i]) < 1e-3), true);
+    if (rate > 9600) check(`${rate} to 8000: 5.5 kHz is gone`, size(change(5500).slice(200)) < 0.02, true);
+  }
+
+  // The squelch: the quarter of a second before the signal was noticed is heard, and it closes after half a second.
+  {
+    // Speech-like: a tone that comes and goes. The strongest sample of its last second.
+    const loud = (volume, before = 0) => {
+      const loudness = new Loudness(19200), make = v => Float32Array.from({ length: 19200 * 3 }, (_, i) => v * Math.sin(i / 5) * (0.55 + 0.45 * Math.sin(i / 1500)));
+      if (before) loudness.feed(make(before), true);
+      const samples = make(volume);
+      loudness.feed(new Float32Array(19200 * 20), false);
+      loudness.feed(samples, true);
+      return [samples.subarray(38400), samples].map(s => s.reduce((a, v) => Math.max(a, Math.abs(v)), 0));
+    };
+    check("loudness: quiet and loud sound end up alike", [0.04, 0.1, 0.3, 0.45].map(v => loud(v)[0] > 0.35 && loud(v)[0] < 0.55), [true, true, true, true]);
+    check("loudness: very quiet isn't raised without end", loud(0.005)[0] > 0.055 && loud(0.005)[0] <= 0.0601, true);
+    check("loudness: a loud station after a quiet one doesn't blast", loud(0.4, 0.04)[1] <= 0.6001, true);
+    check("loudness: a quiet station after a loud one", loud(0.04, 0.4)[0] > 0.3, true);
+    const gate = new SoundGate(8000), heard = [];
+    const feed = (open, seconds) => { for (let i = 0; i < seconds * 100; i++) for (const p of gate.feed(Int16Array.from(tone(1000, 8000, 80), v => v * 1000), open)) heard.push(p.open); };
+    feed(false, 1); feed(true, 1); feed(false, 2);
+    const first = heard.indexOf(true), last = heard.lastIndexOf(true);
+    check("squelch: opens before it was told to, closes after", [Math.abs(first - 75) < 5, Math.abs(last - 250) < 6, heard.slice(first, last).every(Boolean)], [true, true, true]);
+  }
+  {
+    const wav = new WavFile(19200);
+    wav.add(Float32Array.from({ length: 300000 }, (_, i) => i % 2 ? 2 : -0.5));
+    const file = await wav.blob().arrayBuffer(), view = new DataView(file), decoded = await new OfflineAudioContext(1, 1, 19200).decodeAudioData(file.slice(0));
+    check("recording", [file.byteLength, view.getUint32(24, true), view.getInt16(46, true), decoded.length, wav.seconds], [600044, 19200, 32767, 300000, 15.625]);
+  }
+
+  // The connection: screen, KScope, listening, screen again.
+  const port = new FakeKscopePort(), link = new RadioLink(() => {}), pieces = [];
+  link.port = port; link.knownPort = async () => port;
+  link.onSound = s => pieces.push(s);
+  link.connect(false);
+  check("the screen comes", await until(() => link.connected, 3000), true);
+  await sleep(2500);
+  check("a radio with its screen isn't asked for KScope", port.log.filter(l => l[3] === 1), []);
+  check("Service doesn't say which apps it has", await link.askPlace(0), null);
+  port.apps = { 2: "KScope-PC" };
+  check("Fusion does", [await link.askPlace(0), await link.askPlace(2)], [{ place: 0, name: "", version: "" }, { place: 2, name: "KScope-PC", version: "\x03".repeat(12) }]);
+  port.program = "kscope";
+  check("KScope is found", [await until(() => link.app, 5000), link.connected, link.app?.version, link.status], [true, false, "1.0.1", APP_STATUS]);
+  link.press(KEY.EXIT);
+  port.log.length = 0;
+  link.sendApp(KSCOPE.receiver(1, 2), KSCOPE.speaker(false), KSCOPE.sound(1, false), KSCOPE.listen(14550000, false));
+  await sleep(6500);
+  check("what was sent", port.log, [[20, 1, 2, 0], [13, 2], [23, 0x41], [8, ...[0, 8, 16, 24].map(n => 14550000 >> n & 255), 0]]);
+  const samples = pieces.reduce((n, p) => n + p.samples.length, 0);
+  check("the sound: complete, and it goes on", [Math.abs(samples / 19200 - 6.5) < 0.3, pieces.reduce((n, p) => n + p.lost, 0), port.mode, link.app.units], [true, 0, 3, 14550000]);
+  port.program = "screen"; port.reset();
+  check("the screen is back", [await until(() => link.connected, 7000), link.app, link.status], [true, null, "Connected"]);
+  check("and it is whole", await until(() => !link.missing, 3000), true);
+  port.program = "kscope"; port.reset();
+  await until(() => link.app, 5000);
+  link.sendApp(KSCOPE.listen(14550000, false));
+  await sleep(100);
+  await link.disconnect();
+  await until(() => !link.running, 2000);
+  check("disconnecting stops KScope", [port.mode, port.isOpen, link.app, link.status], [0, false, null, "Not connected"]);
+
+  // A radio that is switched off says nothing: no KScope, and the usual message.
+  port.program = "off";
+  link.connect(false);
+  await sleep(4000);
+  check("switched off", [link.app, link.connected, link.status], [null, false, "Port open, but the radio is not sending its screen. If FM radio or another app is open on it, press EXIT on the radio"]);
+  port.program = "kscope"; port.reset();
+  check("KScope was there first", await until(() => link.app, 3000), true);
+  link.kind = "usb";
+  await link.disconnect();
+  out.textContent += `\n${failed ? `${failed} FAILED` : "All passed"}`;
+})().catch(error => { out.textContent += `\nFAILED: ${error.stack}`; });
+</script>

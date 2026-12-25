@@ -32,6 +32,25 @@ const lightState = screen => Object.keys(LIGHT_ICONS).find(state => statusShows(
 const hasRun = (screen, test) => findText(screen).runs.some(run => test(run, run.text.trim()));
 const isFmRadio = screen => arrowPage(screen) === null && hasRun(screen, (run, text) => text === "FM" && run.x <= 3 && run.y >> 3 === 1 && run.cap > 8);
 const isAuto = screen => columns(screen, 0, 0, 7) === SPECTRUM_AUTO;
+// Fusion's list of apps has a line below its title, and a box around the chosen name.
+const isAppList = screen => !pixelOn(screen, 1, 11) && Array.from({ length: 124 }, (_, i) => i + 2).every(x => pixelOn(screen, x, 11));
+const APP_BOXES = [[19, 102], [24, 105]];  // from and to, in v7 and v8
+const APP_NAME_LENGTH = 11;  // v8 shows no more
+// The chosen app's name as the list shows it, or null.
+function chosenApp(screen) {
+  if (!isAppList(screen)) return null;
+  for (const [from, to] of APP_BOXES) {
+    const page = [2, 3, 4, 5, 6].find(p => [from, to].every(x => Array.from({ length: 8 }, (_, y) => pixelOn(screen, x, p * 8 + y)).join("") === "11111110"));
+    if (!page) continue;
+    // The name is drawn in reverse, so turn it back first.
+    const plain = screen.slice();
+    for (let y = page * 8; y < page * 8 + 8; y++) for (let x = from + 1; x < to; x++) plain[y * 16 + (x >> 3)] ^= 1 << (x & 7);
+    for (let y = page * 8; y < page * 8 + 8; y++) for (const x of [from, to]) plain[y * 16 + (x >> 3)] &= ~(1 << (x & 7));
+    const run = findText(plain).runs.find(r => r.y >> 3 === page && r.x > from && r.x < from + 6);
+    return run?.text.trim() || null;
+  }
+  return null;
+}
 const isFinder = screen => hasRun(screen, (run, text) => run.x <= 3 && run.y >> 3 === 4 && text.startsWith("Freq:"));
 
 // Where the menu is: { level: "categories" | "list" | "setting", title, value }, or null. The selected
@@ -255,6 +274,57 @@ class QuickKeys {
     await this.main();
     await this.withF(KEY.N4, isFinder, "The signal finder didn't open");
     return "Looking for a strong signal nearby. Main screen stops it";
+  }
+
+  // Starts an app on the radio. F 7 opens the list of apps on Fusion, but on the Service edition it switches VOX on, and then the radio
+  // could transmit. So it is only pressed after the radio has said that the app is there, which Service can't.
+  // Returns the app's version, such as "1.0.1".
+  async startApp(name) {
+    const { tuner } = this, { link } = tuner;
+    await this.main();
+    tuner.onStep(`looking for ${name} on the radio`);
+    let place = 0, found = null;
+    for (; place < APP_PLACES && !found; place++) {
+      let answer = null;
+      for (let i = 0; i < 3 && !answer; i++) answer = await link.askPlace(place);
+      if (!link.connected) throw new Error("The connection was lost before that was finished");
+      if (!answer) throw new Error(place ? "The radio stopped answering, so try again" : "This radio's firmware can't run apps, so it is probably the Service edition. The Fusion edition can, and works with the rest of this page too");
+      if (answer.name.toLowerCase() === name.toLowerCase()) found = answer;
+    }
+    if (!found) throw new Error(`${name} isn't on the radio yet. Install it with UV Studio`);
+    tuner.onStep(`starting ${name}`);
+    await sleep(SETTLE_MS);
+    await this.main();
+    await this.withF(KEY.N7, isAppList, "The radio's list of apps didn't open");
+    // The list's numbers aren't the places in v8, so go by the names. It goes round, so one direction reaches them all.
+    const cut = text => text?.slice(0, APP_NAME_LENGTH).toLowerCase(), chosen = () => cut(chosenApp(this.screen));
+    for (let presses = 0, sure = false; !sure;) {
+      if (chosen() === cut(name)) {
+        await sleep(SETTLE_MS);  // a key that arrives late may still change it
+        sure = chosen() === cut(name);
+        continue;
+      }
+      if (!isAppList(this.screen) || ++presses > 2 * APP_PLACES) throw new Error(`${name} couldn't be chosen in the radio's list of apps`);
+      const before = chosen();
+      await tuner.press(KEY.DOWN);
+      await tuner.until(screen => cut(chosenApp(screen)) !== before, "", RETRY_AFTER_MS).catch(tuner.unlessLost);
+    }
+    await tuner.press(KEY.MENU);
+    // The screen stops while the app runs. If it is still being sent, the key was lost or the app didn't start.
+    const from = performance.now();
+    let { frame } = link, frameAt = from, checkAt = from + 3000;
+    while (!link.app) {
+      const now = performance.now();
+      if (now - from > 10000) throw new Error(`${name} didn't start on the radio`);
+      if (link.frame !== frame) { frame = link.frame; frameAt = now; }
+      if (link.connected && now > checkAt && now - frameAt < 700) {
+        if (!isAppList(this.screen)) throw new Error(`The radio couldn't start ${name}. Install it again with UV Studio`);
+        await tuner.press(KEY.MENU);
+        checkAt = now + 4000;
+      }
+      await sleep(50);
+    }
+    return found.version;
   }
 
   async squelch(up) {
@@ -534,6 +604,7 @@ const QUICK_BUTTONS = [
   ["Squelch −", "F ▼", "Lets weaker signals through. On the spectrum it lowers the yellow line", q => q.squelch(false)],
   ["Squelch +", "F ▲", "Blocks more noise. On the spectrum it raises the yellow line", q => q.squelch(true)],
   ["Auto / Manual", "MENU", "Spectrum squelch: the radio sets the yellow line (A), or you do (M)", q => q.squelchMode()],
+  ["Computer sound", "F 7", "Plays the radio's sound on this computer over USB-C, on the main screen's frequency. Needs the Fusion firmware and the KScope-PC app on the radio", q => openSound(q)],
   ["Backlight", "F 8", "Turns the radio's own light on or off", q => q.light()],
 ];
 
@@ -551,7 +622,7 @@ async function useQuick(name, action, button, say = sayQuick) {
   say(`${name}…`);
   tuner.onStep = step => say(`${name}: ${step}`);
   button.classList.add("down");
-  const pending = tuner.run(() => action(quick));
+  const pending = link.app ? runLive(() => action(liveKeys)) : tuner.run(() => action(quick));
   updateButtons();
   const result = await pending;
   button.classList.remove("down");
@@ -567,7 +638,7 @@ $("quick").append(...QUICK_BUTTONS.map(([name, keys, about, action]) => {
   button.title = about;
   button.addEventListener("click", () => {
     button.blur();  // so Enter goes to the radio afterwards
-    useQuick(name, action, button);
+    if (link.app) liveQuick(name, action, button); else useQuick(name, action, button);
   });
   return button;
 }));

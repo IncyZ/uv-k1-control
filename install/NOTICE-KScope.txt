@@ -1,0 +1,15 @@
+KScope
+Copyright 2026 Georgi Dobrishinov (dobrishinov)
+
+Licensed under the Apache License, Version 2.0 (LICENSE).
+
+- app/sdk/: the F4HWN firmware's app API and packing tools (github.com/armel/uv-k1-k5v3-firmware-custom),
+  Apache-2.0.
+- Tuning and measuring follow the firmware repository's Spectrum3D app (Apache-2.0).
+- web/fonts/: the page's font, Selawik 1.01 (selawk.woff2 regular, selawksb.woff2 semibold), Copyright 2015 Microsoft
+  Corporation, with Reserved Font Name Selawik; SIL Open Font License 1.1 (web/fonts/OFL.txt). The two files are as
+  released, not changed; the one-file page carries the same bytes inside it.
+
+
+Changed for UV-K1 Control on 24 December 2026: see KScope-PC-with-Exit.patch.
+This is not an official KScope release.

@@ -26,7 +26,7 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #left { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 #screenBox { position: relative; min-width: 0; text-align: center; }
 #screenBox:fullscreen { display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
-#screenBox:fullscreen > :not(#screen) { display: none !important; }
+#screenBox:fullscreen > :not(#screen, #live) { display: none !important; }
 #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; margin-top: 12px; }
 .control { display: flex; align-items: center; gap: 6px; }
 .control small { margin: 0 2px 0 0; }
@@ -46,6 +46,30 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 .tight .squelch { width: 65px; }
 .tight .nudge { min-width: 31px; height: var(--low); padding: 0; font-size: 19px; }
 .tight .nudge:only-of-type { min-width: 65px; font-size: 14px; }
+#lists { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+#log { padding: 16px 19px; background: #14171c; border-radius: 10px; }
+#logHead, #logButtons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#logHead h2 { flex: 1; margin: 0; font-size: 16px; }
+#log button { font-size: 13px; }
+#logStart { min-width: 72px; }
+#logStart.on { background: #15803d; }
+#logStatus { min-height: 20px; margin: 8px 0; color: var(--dim); font-size: 14px; line-height: 1.4; }
+#logStatus.problem { color: #fbbf24; }
+#logButtons button { padding: 6px 12px; }
+#logClear.sure { background: #b45309; color: #fff; }
+#logList { max-height: 330px; overflow-y: auto; list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid #353b46; border-radius: 10px; font-size: 14px; }
+#logList li { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 6px; color: var(--dim); }
+#logList li + li { border-top: 1px solid #262a32; }
+#logList li.new { color: var(--text); }
+#logList li.on { background: #14532d; color: #fff; }
+#logList .time, #logList .mhz, #logList .length { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#logList .mhz { font-weight: 600; }
+#logList .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#logList button { padding: 4px 6px; background: none; line-height: 1; }
+#logList .play, #logList .save { width: 28px; flex: none; }
+#logList .play { color: #4ade80; }
+#logList .save { color: #7aa2e0; font-size: 17px; }
+#logList .remove { color: #ef4444; font-size: 15px; }
 #bands { padding: 16px 19px; background: #14171c; border-radius: 10px; }
 #bandHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #bandHead h2 { flex: 1; margin: 0; font-size: 16px; }
@@ -73,12 +97,13 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
   /* Room for the list beside the radio's screen. */
   #left { flex-direction: row; }
   #screenBox { flex: 1; }
-  #bands { flex: 0 0 400px; align-self: flex-start; }
-  #bandList { max-height: calc(100vh - 310px); }
+  #lists { flex: 0 0 400px; }
+  #bandList { max-height: 34vh; }
+  #logList { max-height: 42vh; }
   #fm #fmList { min-height: 400px; }
 }
-@media (min-width: 3000px) { #bands { flex-basis: 540px; } }
-#screen { display: inline-block; vertical-align: top; box-sizing: content-box; border: 12px solid #0a2a6a; border-radius: 14px; background: #0a2a6a; }
+@media (min-width: 3000px) { #lists { flex-basis: 540px; } }
+#screen, #live { display: inline-block; vertical-align: top; box-sizing: content-box; border: 12px solid #0a2a6a; border-radius: 14px; background: #0a2a6a; }
 #under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; max-width: 100%; margin: 12px auto 0; }
 #under.narrow #names { order: 1; flex-basis: 100%; max-width: none; }
 #under.narrow .moves { flex: 1 1 200px; max-width: 300px; }
@@ -97,8 +122,8 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #names #holdStatus { margin: 0 0 6px; }
 #names #holdStatus:empty { display: none; }
 #names #holdStatus.problem { color: #fbbf24; }
-#names h2 { margin: 0; font-size: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
-#names h2.on { color: #4ade80; }
+#names h2 { margin: 0; font-size: 18px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#names h2.on { color: #4ade80; font-size: 24px; line-height: 1.3; }
 #names ul { list-style: none; margin: 0; padding: 0; }
 #names li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 3px 0; }
 #lockButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
@@ -116,7 +141,8 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #names .detail, #names p { color: var(--dim); font-size: 14px; }
 #names p { margin: 4px 0 0; }
 #screen.stale { opacity: .3; }
-aside { flex: 0 1 398px; background: #14171c; border-radius: 10px; padding: 19px; }
+#live { cursor: crosshair; }
+aside { flex: 0 1 398px; min-width: 0; background: #14171c; border-radius: 10px; padding: 19px; }
 aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
 .together { white-space: nowrap; }
 #help summary { color: var(--dim); font-size: 14px; cursor: pointer; }
@@ -132,7 +158,7 @@ aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
 #keypad .side { grid-column: span 2; font-size: 16px; }
 #keypad button.down { background: var(--blue); color: #fff; }
 @media (min-width: 1500px) {
-  aside { flex-basis: 782px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  aside { flex-basis: 782px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   /* Low enough for both columns to fit a 3440x1270 window. The station list fills what is left. */
   #keypad { grid-template-rows: repeat(4, 66px) 50px; }
   #lockButtons button { min-height: 50px; }
@@ -151,6 +177,8 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #quick button { min-height: 46px; padding: 4px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
 #quick small { margin-top: 2px; color: #7aa2e0; font: 11.5px Consolas, monospace; }
+#quick button.on { background: #15803d; }
+#quick button.on small { color: inherit; }
 #quick button.down { background: var(--blue); color: #fff; opacity: 1; }
 #quick button.down small { color: inherit; }
 #quickStatus, #fmStatus { min-height: 20px; margin: 8px 0; }
@@ -183,20 +211,43 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #fmList .edit, #fmList .remove { padding: 4px 9px; font-size: 15px; line-height: 1; }
 #fmList .edit { color: #7aa2e0; }
 #fmList .remove { color: #ef4444; }
-#morse { margin-top: 12px; border-top: 1px solid #262a32; padding-top: 12px; }
-#morse summary { font-size: 13px; font-weight: 700; cursor: pointer; }
-#morseTop, #morseButtons { display: flex; gap: 8px; margin: 10px 0; }
-#morseInput { flex: 1; min-width: 0; padding: 7px 8px; font-size: 14px; }
-#morseStart { min-width: 72px; }
-#morseStart.on { background: #15803d; }
+#sound summary { font-size: 13px; font-weight: 700; cursor: pointer; }
+#soundTune, #soundRow { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+#soundTune input { flex: 1; min-width: 0; padding: 7px 8px; border: 1px solid #353b46; border-radius: 6px; background: #0f172a; color: var(--text); font: 600 18px "Segoe UI", sans-serif; text-align: center; }
+#soundListen, #soundRecord { min-width: 84px; }
+#soundListen.on { background: #15803d; }
+#soundRow select { flex: 1; min-width: 0; padding: 7px 8px; font-size: 14px; }
+#soundRow label { font-size: 14px; white-space: nowrap; }
+#soundRecord.on { background: #b91c1c; }
+.slide { display: grid; grid-template-columns: 58px 1fr 62px; align-items: center; gap: 8px; min-height: 28px; color: var(--dim); font-size: 14px; }
+.slide input, .slide meter { width: 100%; margin: 0; }
+.slide span { text-align: right; font-variant-numeric: tabular-nums; }
+#soundStatus.problem { color: #fbbf24; }
+#soundNames { list-style: none; margin: 4px 0 0; padding: 0; font-weight: 600; }
+#soundNames li { padding: 3px 0; }
+#soundNames small { margin: 0; }
+#liveSweep { width: 100%; margin-top: 10px; }
+#liveSweep.on { background: #15803d; }
+.kscope #sound { margin-bottom: 12px; border-bottom: 1px solid #262a32; padding-bottom: 12px; }
+#morse, #packet { margin-top: 12px; border-top: 1px solid #262a32; padding-top: 12px; }
+#morse summary, #packet summary { font-size: 13px; font-weight: 700; cursor: pointer; }
+#morseTop, #morseButtons, #packetTop, #packetButtons { display: flex; gap: 8px; margin: 10px 0; }
+#morseInput, #packetWhere { flex: 1; min-width: 0; padding: 7px 8px; font-size: 14px; }
+#morseStart, #packetStart { min-width: 72px; }
+#morseStart.on, #packetStart.on { background: #15803d; }
 #morseView { position: relative; height: 80px; overflow: hidden; border: 1px solid #353b46; border-radius: 8px; cursor: crosshair; }
 #morsePicture { display: block; width: 100%; height: 100%; }
 #morsePitch { position: absolute; right: 0; width: 12px; height: 2px; background: #fff; pointer-events: none; }
 #morseLevel { display: block; width: 100%; height: 10px; margin: 6px 0; }
-#morseStatus { min-height: 20px; }
-#morseStatus.problem { color: #fbbf24; }
-#morseText { height: 130px; overflow-y: auto; margin: 8px 0 0; padding: 6px 12px; list-style: none; background: #0f172a; border: 1px solid #353b46; border-radius: 8px; }
-#morseText li { padding: 3px 0; }
+#morseStatus, #packetStatus { min-height: 20px; }
+#morseStatus.problem, #packetStatus.problem { color: #fbbf24; }
+#morseText, #packetText { height: 130px; overflow-y: auto; margin: 8px 0 0; padding: 6px 12px; list-style: none; background: #0f172a; border: 1px solid #353b46; border-radius: 8px; }
+#packetText { height: 220px; }
+#packetText li { overflow-wrap: anywhere; }
+#packetText span { white-space: pre-line; }
+#packetText small { margin: 0; color: var(--dim); }
+#packetButtons button { font-size: 13px; padding: 8px 10px; }
+#morseText li, #packetText li { padding: 3px 0; }
 #morseText span { font: 600 16px Consolas, monospace; overflow-wrap: anywhere; }
 #morseText .on span { color: #4ade80; }
 #morseButtons { margin-bottom: 0; }

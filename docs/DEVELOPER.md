@@ -13,7 +13,12 @@ Keep to that rule in anything you add.
 |---|---|
 | `protocol.js` | Key packets, `FrameDecoder` (bytes to screens) and `VersionReader` (which firmware the radio has) |
 | `link.js` | `RadioLink`: port, keepalive, key queue, reconnecting |
+| `kscope.js`, `radio-sound.js` | Sound over USB-C from the KScope-PC app: its protocol, resampling, squelch and WAV files, without the page; and the panel |
+| `live-keys.js` | What the keypad and quick buttons do while KScope runs: the live spectrum's version, or close KScope and then the usual |
+| `scope.js` | The live spectrum: KScope sweeps a band and the page draws it. It answers to the same calls as `QuickKeys` for the favourites and the buttons round the screen |
 | `morse.js`, `morse-panel.js` | Morse from sound: the decoder, without the page; and its panel |
+| `log.js` | The activity log: `CallJoiner` makes calls of what is heard, IndexedDB keeps them with their sound |
+| `packet.js`, `packet-panel.js` | Packet radio (AX.25) from the sound over USB-C: the decoder, without the page; and its panel |
 | `fonts.js`, `text.js` | The firmware's characters; finding text on the screen |
 | `spectrum.js`, `menu.js`, `paint.js` | Reading and drawing the spectrum, the menus and the whole screen |
 | `signal.js` | The signal meter on the spectrum screen |
@@ -33,7 +38,7 @@ Keep to that rule in anything you add.
 | `start.js` | Runs last |
 
 `localStorage` keys: `uvk1-saved-bands`, `uvk1-fm-stations`, `uvk1-lockouts`, `uvk1-stations`, `uvk1-home`,
-`uvk1-connection`, `uvk1-battery`, `uvk1-hold`, `uvk1-cable`, `uvk1-in-use`. The first three go in the settings file. The station list and location don't, so that a file can be shared safely.
+`uvk1-live`, `uvk1-sound`, `uvk1-log-on`, `uvk1-connection`, `uvk1-battery`, `uvk1-hold`, `uvk1-cable`, `uvk1-in-use`. The activity log and its sounds are in IndexedDB, `uvk1-log`. The first three go in the settings file. The station list and location don't, so that a file can be shared safely.
 
 `index.html` has `connect-src 'none'`, so the page can't send anything out. Please keep that.
 
@@ -65,6 +70,12 @@ Radio to PC: `F<flags> AA 55 <type> <size, 2 bytes, high first> <payload> 0A`
 
 The same port has a second protocol for flashing and memory. Only one message of it is used here: `0514`, which asks for the firmware version and changes nothing. **Its write and erase commands can wipe firmware and calibration. Don't add them.**
 
+## Sound over USB-C
+
+While KScope-PC runs, the port speaks its protocol instead: `AB CD <type> <length> <data> <sum>`, described at the top of `kscope.js`. The radio's screen can't come meanwhile, so `scope.js` draws the band from the levels KScope sends.
+`install/KScope-PC-with-Exit.app` adds command 24, without data, which closes the app. Its version ends in `x`. The page also works with the original, but then EXIT has to be pressed on the radio.
+KScope can also save FM stations in the radio. The page never sends that command.
+
 ## Spectrum facts
 
 - `5` starts entry, `*` is the point, MENU confirms. This sets the left edge, or the middle with steps below 2.5 kHz.
@@ -82,12 +93,15 @@ Built from the firmware's source: v7.0.0 has the spectrum built in (`App/app/spe
 - `tests/stations-test.html`: loading station lists.
 - `tests/browser-check/check.py`: drives the page in headless Edge on Windows with a simulated radio. It needs `pip install websocket-client pyserial`. Its first lines say how to use it. **Leave out `sim` and it uses the real radio on COM3.**
 
+`tests/kscope-test.html` tests the sound over USB-C and how the connection finds KScope, with the pretend radio in `tests/fake-kscope.js`; `morse-check.py OUTPUT_FOLDER radio` tests its panel, `live` and `live2` the live spectrum, and `log` the activity log.
+
 `tests/morse-test.html` tests the Morse decoder with made-up signals, and `tests/browser-check/morse-check.py` its panel (`panel` and `input`).
+
+`tests/packet-test.html` tests the packet decoder with made-up signals, and `morse-check.py OUTPUT_FOLDER packet` its panel.
 
 `tests/fake-radio.js` and `tests/fake-fm.js` follow the firmware's key handling, and can lose keys or delay them. `tests/screens.js` has screens captured from a real radio.
 
 ## Ideas
 
-- Recording, and decoding Morse, from the radio's audio through the computer's sound input
 - Other countries' band plans
-- Testing with v8, the Fusion edition, the 2-pin cable, Mac and Linux
+- Testing with the 2-pin cable, Mac and Linux

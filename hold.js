@@ -246,6 +246,7 @@ function sayHold(text, ok = true) {
 }
 
 async function toggleHold() {
+  if (link.app) return live.hold();
   if (tuner.busy || !link.connected) return;
   const going = !hold?.active;
   if (going && !heard) return;

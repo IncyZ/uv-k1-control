@@ -32,6 +32,7 @@ const picture = $("morsePicture").getContext("2d", { alpha: false });
 
 // The frequency the radio is on, in units of 10 Hz, or null.
 function radioFrequency() {
+  if (sound.on) return sound.units;
   if (!link.connected || !link.frame || fmShown) return null;
   if (isSpectrum(link.frame.screen) || hold?.active) return heard?.units ?? null;
   return mainVfo(link.frame.screen)?.units ?? null;
@@ -112,8 +113,10 @@ function checkMorse() {
   const { pitch, fixed } = decoder;
   $("morsePitch").hidden = pitch === null;
   if (pitch !== null) $("morsePitch").style.top = `${pictureY(pitch) * 100}%`;
-  if (live && now - morse.quietSince > SILENT_MS) sayMorse("No sound is coming in. Check the cable, the radio's volume and which input is chosen", true);
-  else if (live && decoder.level > TOO_LOUD) sayMorse("Too loud. Turn the radio's volume or the input level down", true);
+  if (morse.radio && !sound.on) stopMorse("The radio's sound was stopped");
+  else if (morse.radio && now - morse.quietSince > SILENT_MS) sayMorse("No sound is coming from the radio", true);
+  else if (live && now - morse.quietSince > SILENT_MS) sayMorse("No sound is coming in. Check the cable, the radio's volume and which input is chosen", true);
+  else if (live && !morse.radio && decoder.level > TOO_LOUD) sayMorse("Too loud. Turn the radio's volume or the input level down", true);
   else if (fixed !== null) sayMorse(`Listening at ${Math.round(fixed)} Hz only`);
   else sayMorse(pitch === null ? "Listening for Morse…" : `Tone at ${Math.round(pitch)} Hz${decoder.dot ? `, ${Math.round(1200 / decoder.dot)} words a minute` : ""}`);
 }
@@ -148,13 +151,14 @@ async function openInput(id) {
 
 async function startMorse(file = null) {
   if (morse || morseStarting) return;
-  const choice = $("morseInput").value, example = !file && choice === "example", live = !file && !example;
+  const choice = $("morseInput").value, example = !file && choice === "example", live = !file && !example, radio = live && choice === "radio";
   morseStarting = true;
   showMorse();
   sayMorse("Starting…");
   let stream = null, context = null;
   try {
     if (file?.size > RECORDING_MAX_BYTES) throw new Error("the file is too big. 60 MB is the most");
+    if (radio) return await startMorseRadio();
     if (live && !navigator.mediaDevices) throw new Error("this browser can't take sound in");
     if (live) stream = await openInput(choice);
     context = new AudioContext({ sampleRate: MORSE_RATE });
@@ -190,19 +194,32 @@ async function startMorse(file = null) {
     stream?.getTracks().forEach(track => track.stop());
     context?.close();
     sayMorse(morseProblem(error), true);
+  } finally {
+    morseStarting = false;
+    showMorse();
   }
-  morseStarting = false;
-  showMorse();
+}
+
+// Sound that comes over USB-C, from radio-sound.js.
+async function startMorseRadio() {
+  if (!sound.on) await startSound();
+  clearPicture();
+  const startedAt = Date.now();
+  const decoder = new MorseDecoder({ onColumn: drawColumn, onText: line => addMorse(decoder, line, startedAt) });
+  const take = samples => decoder.feed(samples);
+  soundTakers.add(take);
+  morse = { decoder, live: true, radio: true, end: () => soundTakers.delete(take), quietSince: performance.now() };
 }
 
 function stopMorse(text = "", problem = false) {
   if (!morse) return;
-  const { decoder, stream, context } = morse;
+  const { decoder, stream, context, end } = morse;
   decoder.onColumn = () => {};
   decoder.finish();  // what was still waiting to be read
   morse = null;
   stream?.getTracks().forEach(track => track.stop());
-  context.close();
+  context?.close();
+  end?.();
   $("morseLevel").value = 0;
   $("morsePitch").hidden = true;
   sayMorse(text, problem);

@@ -9,7 +9,7 @@ Say what you were trying to do and what would have made it easier. A rough drawi
 
 Choose **Problem** instead. The most useful things to include:
 
-- the firmware version and edition, such as v7.0.0 Service
+- the firmware version and edition, such as v8.0.0 Fusion
 - USB-C or 2-pin cable, and your browser and system
 - what you clicked, and what the radio did
 - the file from **Save details**, if that button appeared. It lists the keys pressed and the settings read from the screen.

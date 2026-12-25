@@ -82,7 +82,7 @@ for (const mhz of MOVES) {
 
 // The columns of the radio's screen where the buttons beside the +/- value go, and those with steps below 2.5 kHz, where
 // the frequency is written in front of it.
-const JUMP_SPOTS = { usual: [42, 88.5], centred: [31, 110] };
+const JUMP_SPOTS = { usual: [42, 88.5], centred: [31, 110], live: [42, 86] };
 let jumpSpot = JUMP_SPOTS.usual;
 
 function checkJumpSpot(screen) {
@@ -99,7 +99,7 @@ const CONTROLS = [
   ["auto", "Squelch", "left", 3.5, ["A / M", 1, "Automatic or manual squelch"]],
   ["squelch", "Squelch 1 dB", "left", 25, ["▼", -1, "Squelch line 1 dB down. In automatic: closer to the noise"], ["▲", 1, "Squelch line 1 dB up. In automatic: further above the noise"]],
   ["squelch", "Squelch 5 dB", "right", 25, ["▼", -5, "Squelch line 5 dB down. In automatic: closer to the noise"], ["▲", 5, "Squelch line 5 dB up. In automatic: further above the noise"]],
-  ["jump", "▲▼ key jump", "inside", 59.5, ["−", -1, "The radio's ▲ and ▼ keys move it less"], ["+", 1, "The radio's ▲ and ▼ keys move it more"]],
+  ["jump", "▲▼ key jump", "inside", 59.5, ["−", -1, "▲ and ▼ on the keypad move it less"], ["+", 1, "▲ and ▼ on the keypad move it more"]],
 ];
 const SIDE_GAP = 8, SIDE_ROOMY = 116, SIDE_TIGHT = 71;  // px free beside the screen
 const LOWEST_DOT = 5;  // px; on a smaller screen the buttons beside it would be too low to click
@@ -134,7 +134,7 @@ function placeControls(boxWidth, screenWidth, unitX, unitY) {
     const [, , edge, row] = CONTROLS[i];
     control.style.top = beside ? `${FRAME + row * unitY}px` : "";
     if (edge === "inside") {
-      control.querySelectorAll("button").forEach((button, n) => { button.style.left = beside ? `${side + FRAME + jumpSpot[n] * unitX}px` : ""; });
+      control.querySelectorAll("button").forEach((button, n) => { button.style.left = beside ? `${side + FRAME + (link.app ? JUMP_SPOTS.live : jumpSpot)[n] * unitX}px` : ""; });
       return;
     }
     control.style[edge === "left" ? "right" : "left"] = beside ? `${side + screenWidth + (roomy ? SIDE_GAP : 4)}px` : "";

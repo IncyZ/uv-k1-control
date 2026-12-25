@@ -184,7 +184,7 @@ class Tuner {
       }
       await this.pressUntil(KEY.N5, isSpectrum, "", OPEN_TIMEOUT_MS).catch(this.unlessLost);
     }
-    if (!isSpectrum(this.link.frame.screen)) throw new Error("The spectrum didn't open. Firmware v8 needs the Spectrum app: install it from Apps in UV Studio");
+    if (!isSpectrum(this.link.frame.screen)) throw new Error("The spectrum didn't open. In v8 it is an app: install Spectrum from Apps in UV Studio");
     // EXIT leaves the close-up of one frequency, after closing its gain menu if that is open.
     for (let i = 0; i < 2 && isCloseUp(this.link.frame.screen); i++) await this.changed(KEY.EXIT, isCloseUp);
     await this.until(shown => readSpectrum(shown).count, "The spectrum isn't showing its settings");

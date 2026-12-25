@@ -2,7 +2,7 @@
 import threading, time
 MASK = bytes([22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 213, 64, 19, 3, 233, 128])
 class Serial:
-    version = b"F4HWN v7.0.0"  # None: never answers
+    version = b"F4HWN v8.0.0"  # None: never answers
     def __init__(self, *a, **k):
         self.is_open = True; self.out = bytearray(); self.l = threading.Lock(); self.budget = 0; self.first = True; self.entry = False; self.t = 0
         threading.Thread(target=self.run, daemon=True).start()
@@ -13,11 +13,11 @@ class Serial:
     # Like the firmware: a lasting connection gets only changes plus one chunk in turn per update,
     # and a static screen (entry mode, or "static" set) updates about 3 times a second.
     static = False; slow = False; basic = False  # basic: firmware without the nudge request
-    nudged = False
+    nudged = False; app = False  # app: like v8's spectrum, 8 changing frames a second whatever is asked
     def run(self):
         prev = None
         while self.is_open:
-            time.sleep(.02 if not self.static else .01)
+            time.sleep(.125 if self.app else .02 if not self.static else .01)
             if self.static and not self.nudged and self.t and time.time() < self.next: continue
             self.nudged = False; self.next = time.time() + .33
             if self.budget <= 0: prev = None; continue

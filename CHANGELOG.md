@@ -1,7 +1,17 @@
 # Changes
 
-## Unreleased
+## 0.2.0 (25 December 2026)
 
+- The firmware and apps for the radio are in `install`, with how to install them
+- Set up for F4HWN v8.0.0 Fusion, where the spectrum and FM radio are apps. v7.0.0 still works
+- FM radio on the Fusion firmware no longer looks like a lost connection after 3 seconds
+- After a page refresh with the spectrum or another app open, no more half-drawn screen: the page waits about 3 seconds for the whole one
+- Live spectrum with sound: while Computer sound is on, the page draws the band with a signal meter and a 3-minute waterfall coloured by strength, stops on signals and plays them on the computer. Favourite bands, arrows, Hold, lockouts, station names and the FM list work with it, and it can show up to 1024 steps at once
+- The keypad and all the quick buttons stay while Computer sound is on
+- Computer sound over USB-C, with no audio cable: listen on the computer, squelch, record, and read Morse. It needs the Fusion firmware and the KScope-PC app on the radio. The KScope-PC in `install` can be closed from the page
+- Aircraft and other AM sound over USB-C is brought up to an even loudness
+- Activity log: notes every signal heard with time, frequency, name and length, and records each one while Computer sound is on. Play what you missed, save it as WAV, or save the list for Excel
+- Packet data: reads packet radio and APRS, at 1200 and 9600 baud, from the sound over USB-C
 - Morse decoder, for sound from an audio cable, a microphone or a recording
 - Hold button: stay on one frequency, then go back to the same spectrum
 - Single VFO, Dual watch, Cross band and Hold no longer fail now and then with "RxMode wasn't where it should be"

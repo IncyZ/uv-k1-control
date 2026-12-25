@@ -15,6 +15,16 @@ UV-K1 and UV-K5 V3, licensed under the Apache License, Version 2.0:
   drawing, including its spectrum analyzer, originally developed by fagci:
   https://github.com/fagci
 
+kscope.js and tests/fake-kscope.js follow the serial protocol and the radio app
+of KScope, Copyright 2026 Georgi Dobrishinov, licensed under the Apache
+License, Version 2.0:
+
+  https://github.com/dobrishinov/uvk1-kscope
+
+The folder install/ holds files for the radio: the F4HWN firmware and two of its
+apps, unchanged, and KScope's radio app with one change. Their notices are
+install/NOTICE-F4HWN.txt and install/NOTICE-KScope.txt.
+
 As the firmware's own NOTICE asks, credit goes to:
 
   Dual Tachyon   https://github.com/DualTachyon/uv-k5-firmware

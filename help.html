@@ -30,6 +30,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p><a href="index.html">Back to the control page</a></p>
 <nav aria-label="Contents">
 <ol>
+<li><a href="#install">What to put on the radio</a></li>
 <li><a href="#start">Getting started</a></li>
 <li><a href="#screen">Screen and keypad</a></li>
 <li><a href="#quick">Quick buttons</a></li>
@@ -39,7 +40,10 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li><a href="#hold">Hold</a></li>
 <li><a href="#lockout">Lock out</a></li>
 <li><a href="#names">Station names</a></li>
+<li><a href="#sound">Computer sound over USB-C</a></li>
 <li><a href="#morse">Morse decoder</a></li>
+<li><a href="#packet">Packet data</a></li>
+<li><a href="#log">Activity log</a></li>
 <li><a href="#file">Save and load your settings</a></li>
 <li><a href="#problems">When something doesn't work</a></li>
 <li><a href="#law">Listening and the law</a></li>
@@ -47,10 +51,39 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 </ol>
 </nav>
 
+<h2 id="install">What to put on the radio</h2>
+<p>The page works with the <strong>F4HWN firmware, v8.0.0 Fusion</strong>, and three small apps on the radio. You install them once, with <a href="https://armel.github.io/uvstudio/" target="_blank" rel="noopener">UV Studio</a>. Nothing is installed on your computer.</p>
+<table>
+<tr><th>File</th><th>What for</th></tr>
+<tr><td><a href="install/f4hwn.fusion.v8.0.0.bin" download>f4hwn.fusion.v8.0.0.bin</a></td><td>The firmware</td></tr>
+<tr><td><a href="install/Spectrum.app" download>Spectrum.app</a></td><td>The radio's own spectrum, and favourite bands</td></tr>
+<tr><td><a href="install/KScope-PC-with-Exit.app" download>KScope-PC-with-Exit.app</a></td><td>Computer sound, the waterfall, recording and the activity log</td></tr>
+<tr><td><a href="install/BroadcastFM.app" download>BroadcastFM.app</a></td><td>FM radio</td></tr>
+</table>
+<p class="note"><strong>For the UV-K1, and at your own risk.</strong> New firmware always carries a small risk of a radio that no longer works. Charge the battery first, and don't unplug or switch off while something is being written.</p>
+<h3>The firmware</h3>
+<p>Skip this if the radio already shows F4HWN v8.0.0 Fusion when you switch it on.</p>
+<ol>
+<li>If you have stored channels, save them with CHIRP first.</li>
+<li>Switch the radio off. Hold <kbd>PTT</kbd> and switch it on, which starts flash mode. The screen stays dark. Then plug in the USB-C cable.</li>
+<li>Open <a href="https://armel.github.io/uvstudio/#flash" target="_blank" rel="noopener">Flash Firmware</a> in UV Studio. Choose v8.0.0 Fusion from the list, or click <strong>Choose file</strong> and pick the file from here.</li>
+<li>Click <strong>Flash firmware</strong> and choose the radio. Wait until all three steps are done. The radio restarts by itself.</li>
+<li>Save the radio's calibration, as the makers advise: open <a href="https://armel.github.io/uvstudio/#dump-calib" target="_blank" rel="noopener">Dump Calibration</a> and keep the file safe.</li>
+</ol>
+<h3>The apps</h3>
+<ol>
+<li>Switch the radio on normally. In UV Studio, open <strong>Apps</strong> in the menu on the left, and connect.</li>
+<li>Click the <strong>Community</strong> tab, then <strong>Install a .app</strong>. The section that opens may be at the bottom of the page.</li>
+<li>Click <strong>Choose file</strong>, pick an app, and click <strong>Install app</strong>. Wait until it has finished. Do this for each app, in a free slot.</li>
+<li>The <strong>Installed</strong> tab should now list Spectrum, KScope-PC 1.0.1x and BroadcastFM. Then close UV Studio.</li>
+</ol>
+<p>If you had KScope-PC already, remove it first, because both have the same name. Don't click <strong>↻ 1.0.1</strong> beside 1.0.1x, because that puts the original back. The original works too, but the page can't close it, so you press <kbd>EXIT</kbd> on the radio.</p>
+<p>Spectrum, BroadcastFM and the firmware are the F4HWN project's own files. KScope-PC is by Georgi Dobrishinov, with one addition made for this page: <a href="install/NOTICE-KScope.txt">about that</a>.</p>
+
 <h2 id="start">Getting started</h2>
 <p>You need:</p>
 <ul>
-<li>a Quansheng UV-K1 with <a href="https://github.com/armel/uv-k1-k5v3-firmware-custom">F4HWN firmware</a>. This page is made for <strong>v7.0.0, Service edition</strong> (<code>f4hwn.service.v7.0.0.bin</code>). It can't work with the firmware the radio came with.</li>
+<li>a Quansheng UV-K1 with <a href="https://github.com/armel/uv-k1-k5v3-firmware-custom">F4HWN firmware</a>. This page is made for <strong>v8.0.0, Fusion edition</strong>, with three apps: see <a href="#install">What to put on the radio</a>. v7.0.0 works too, but only its Fusion edition can send sound. It can't work with the firmware the radio came with.</li>
 <li>a USB-C data cable. Some cables only charge.</li>
 <li>Edge or Chrome on a computer.</li>
 </ul>
@@ -60,12 +93,12 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li>Click <strong>Connect</strong>, choose the radio in the browser's list, and click Connect there too.</li>
 </ol>
 <p>The radio's screen appears within a few seconds. Next time the page usually connects by itself.</p>
-<p>The top of the page then shows which firmware version your radio has. A tick means it is the version this page is made for. Orange means it is a different one, so some buttons may not work. The radio doesn't say whether it is the Service or Fusion edition.</p>
+<p>The top of the page then shows which firmware version your radio has. A tick means it is a version this page is made for. Orange means it is a different one, so some buttons may not work. The radio doesn't say whether it is the Service or Fusion edition.</p>
 <p>For a 2-pin programming cable, choose <strong>2-pin cable</strong> at the top first. It is slower, and hasn't been tried with a real cable yet.</p>
 <p class="note"><strong>The page presses your radio's keys.</strong> Anything it changes, such as the frequency or the squelch, stays changed on the radio, as if you had done it by hand. It never touches the firmware or calibration.</p>
 
 <h2 id="screen">Screen and keypad</h2>
-<p><img src="docs/screenshot.png" alt="The page with the spectrum open"><br>(This picture uses a simulated radio.)</p>
+<p><img src="docs/spectrum.png" alt="The page with the radio's spectrum open"><br>(The pictures use a simulated radio.)</p>
 <p>The large blue panel is the radio's own screen, drawn more smoothly. The keypad has the radio's keys. Click for a short press, or hold for half a second for a long one.</p>
 <table>
 <tr><th>Computer key</th><th>Radio key</th></tr>
@@ -109,7 +142,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><td>▼ ▲ by the yellow line</td><td>Move the line by 1 dB on the left and 5 dB on the right. In automatic they choose between three distances above the noise: STRG 5 dB, NORM 8 dB, WEAK 12 dB</td></tr>
 <tr><td>− + at the top left</td><td>How many steps it shows, and the step size. The middle of the view stays where it is</td></tr>
 <tr><td>Mode, and − + at the top right</td><td>FM, AM or USB, and the listening bandwidth</td></tr>
-<tr><td>− + at the bottom</td><td>How far the radio's own ▲ and ▼ keys jump</td></tr>
+<tr><td>− + at the bottom</td><td>How far ▲ and ▼ on the keypad jump: the ± value</td></tr>
 <tr><td>Arrows under the graph</td><td>Move along the band by 0.1, 0.5 or 1 MHz. Clicks add up while it is moving</td></tr>
 </table>
 <h3>The signal meter</h3>
@@ -184,8 +217,30 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p>To see the nearest first, type your latitude and longitude and click <strong>Set location</strong>. You can copy them from most online maps by right-clicking a place. A nearby town is close enough.</p>
 <p>A name means that station is <em>listed</em> there. It doesn't prove who is talking.</p>
 
+<h2 id="sound">Computer sound over USB-C</h2>
+<p>The radio can send its sound over the USB-C lead you already use, with no audio cable. The radio doesn't do this by itself: it needs <strong>KScope-PC</strong>, a small app for the radio from <a href="https://github.com/dobrishinov/uvk1-kscope" target="_blank" rel="noopener">another project</a>, and the <strong>Fusion</strong> edition of the F4HWN firmware. The Service edition can't run apps. The radio can hold several firmwares and choose between them when it is switched on with <kbd>MENU</kbd> held.</p>
+<p>On the Service edition of v7 <kbd>F</kbd> <kbd>7</kbd> switches VOX on, and then the radio can transmit. So the button first asks the radio which apps it has, and presses nothing if it gets no answer.</p>
+<ol>
+<li>Install <strong>KScope-PC-with-Exit.app</strong>: see <a href="#install">What to put on the radio</a>. Then close UV Studio.</li>
+<li>Connect this page to the radio as usual and click <strong>Computer sound</strong> in the quick buttons. It starts KScope-PC, and the page shows a live spectrum of the band the radio was on. From the radio's main screen you hear its frequency for 5 seconds first, and <strong>Hold</strong> stays on it. From the radio's spectrum it sweeps straight away.</li>
+<li>A sweep first measures the noise for a moment, then goes along the band, silently. When it finds a signal it stops, plays it on your computer and shows the station names, then sweeps on.</li>
+<li>Click a signal in the graph to stay on it, or click <strong>Hold</strong>. <strong>Back to spectrum</strong> sweeps again. To hear any other frequency, type it in the Computer sound panel and click <strong>Listen</strong>.</li>
+</ol>
+<p><img src="docs/screenshot.png" alt="The live spectrum with its waterfall"></p>
+<p>Your favourite bands, the arrows, the buttons beside the screen, the lockouts and the FM stations all work with the live spectrum. The dashed line is the squelch: signals above it stop the sweep. The meter at the top shows how strong the signal is. <strong>A / M</strong> switches between a line that follows the noise and one that stays where you put it. The radio has one receiver for this, so the spectrum stands still while you listen. Below the graph is the waterfall: the last 3 minutes, with the newest at the top. The blue specks are noise, and each signal is a line, longer the longer someone talked. Its colour is its strength: blue is weak, then white, yellow and red. The frequency is written beside each one you heard. Where there are no specks, the radio was listening to a signal and not sweeping.</p>
+<p>It opens with manual squelch at −119 dBm, or automatic squelch if you have more noise than that. On the aircraft band it always opens with 128 steps of 8.33k, AM and 12.5k bandwidth. Your favourite bands keep their own settings.</p>
+<p>The keypad stays: type six digits to listen to a frequency (or fewer, then <kbd>MENU</kbd>), ▲ and ▼ move the spectrum by the ± value at the bottom, or go one step along while you stay on a frequency, and <kbd>*</kbd> sweeps again. <strong>Spectrum</strong>, <strong>Scan</strong>, <strong>FM radio</strong> and the squelch buttons work on the live spectrum too. The other buttons need the radio's own screen, so they close KScope first.</p>
+<p><kbd>EXIT</kbd>, on the keypad, or <strong>Computer sound</strong> again, closes KScope and goes back to the spectrum you came from. That needs the KScope-PC from this page, version 1.0.1x. With the original, 1.0.1, press <strong>EXIT</strong> on the radio itself.</p>
+<ul>
+<li><strong>Auto</strong> is AM on the aircraft bands and FM on the others.</li>
+<li><strong>Squelch</strong>: move it to just above what Signal shows when nobody is talking. While it sweeps, this is the dashed line in the graph, and moving it switches to manual. For a frequency you typed it is separate, and at the far left it is off, so you hear everything.</li>
+<li><strong>Record</strong> saves a WAV file of what gets through the squelch, without the silences.</li>
+<li><strong>Raw</strong> is the sound before the radio's own filter, on FM only. It is harsher, but better for decoding data.</li>
+<li>To read Morse from it, choose <strong>Computer sound over USB-C</strong> in the Morse decoder.</li>
+</ul>
+
 <h2 id="morse">Morse decoder</h2>
-<p>Turns Morse in the radio's sound into text. Sound doesn't come over the USB-C link, so the computer has to hear it another way: with an audio cable from the radio's earphone socket to the computer's microphone or line input, or with a microphone beside the radio.</p>
+<p>Turns Morse in the radio's sound into text. The sound can come <a href="#sound">over USB-C</a>, with an audio cable from the radio's earphone socket to the computer's microphone or line input, or with a microphone beside the radio.</p>
 <ol>
 <li>Open <strong>Morse decoder</strong>, below the FM radio.</li>
 <li>Choose the sound input and click <strong>Start</strong>. The browser asks for permission to use the microphone. That covers any sound input, a cable too.</li>
@@ -201,6 +256,26 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li>Aircraft navigation beacons between 108 and 118 MHz, on AM, repeat a short name slowly.</li>
 </ul>
 <p>It reads clear Morse well, even with some static. Heavy static, uneven hand sending, very weak signals and speech over the tone give mistakes.</p>
+
+<h2 id="log">Activity log</h2>
+<p>Click <strong>Start</strong> in the Activity log, and the page notes every signal it stops on: when, on which frequency, for how long, and the name listed there. With Computer sound on, it also records each one, so you can leave it running and hear later what you missed.</p>
+<ul>
+<li><strong>▶</strong> plays one, <strong>Play new</strong> plays everything you haven't heard yet, the oldest first. What is on the air is silent meanwhile, but still recorded.</li>
+<li><strong>⤓</strong> saves one sound as a WAV file. <strong>Save list</strong> saves the list for Excel.</li>
+<li>The radio has one receiver, so while it is on one signal it misses the others.</li>
+<li>With the radio's own spectrum, without Computer sound, it notes who and when, but has no sound.</li>
+<li>It is all kept in this browser on your computer, and nothing is sent anywhere. The last 5000 signals stay in the list, and about 3.5 hours of sound: then the oldest sounds go first.</li>
+<li>Rules about listening to, recording and passing on what others say differ between countries. Check yours.</li>
+</ul>
+
+<h2 id="packet">Packet data</h2>
+<p>Reads packet radio: short bursts of data that amateur stations send each other, with their call signs. It needs the <a href="#sound">sound over USB-C</a>.</p>
+<ol>
+<li>Open <strong>Packet data</strong> and choose where to listen. The list has the UK packet channels, the APRS channel for positions and weather in Europe, and the Space Station.</li>
+<li>Click <strong>Start</strong>. The radio goes there, and the sound plays only during bursts.</li>
+</ol>
+<p>Each packet shows who sent it, to whom and through which stations. A * marks a station that has repeated it. The page also counts the bursts it heard, and says if the last one was damaged or of another kind.</p>
+<p>It reads AX.25 at 1200 and 9600 baud. It can't read VARA FM, digital voice or other kinds of data. <strong>Save last minute's sound</strong> keeps the sound for another program, or to find out what it was.</p>
 
 <h2 id="file">Save and load your settings</h2>
 <p><strong>Save to file</strong> puts your favourites, FM stations and permanent lockouts in a small file in your downloads. Do this now and then: the page keeps them only in your browser, and clearing its data deletes them.</p>
@@ -219,8 +294,10 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><td>It won't connect</td><td>Close other programs that use the radio, and other tabs with this page. Unplug the radio, plug it in again, then click Connect</td></tr>
 <tr><td>It connects, but no screen appears</td><td>The firmware may not support it. Check the version shown when the radio starts</td></tr>
 <tr><td>Parts of the screen are missing</td><td>Wait a few seconds. If they stay missing, click Disconnect, wait two seconds, and click Connect</td></tr>
-<tr><td>The Spectrum button or a favourite fails on v8</td><td>In v8 the spectrum is an app. Open Apps in <a href="https://armel.github.io/uvstudio/">UV Studio</a> and install Spectrum. FM is an app too in the Fusion edition</td></tr>
+<tr><td>The Spectrum button or a favourite fails on v8</td><td>In v8 the spectrum is an app. Install it: see <a href="#install">What to put on the radio</a>. FM is an app too</td></tr>
 <tr><td>A button or favourite stops halfway</td><td>Click it again. If it keeps failing, click <strong>Save details</strong> and attach the file to a problem report</td></tr>
+<tr><td>"KScope-PC isn't on the radio yet"</td><td>Install it: see <a href="#install">What to put on the radio</a></td></tr>
+<tr><td>Computer sound is on, but you hear nothing</td><td>The sweep is silent until it finds a signal. Check Volume, and the computer's own sound. Over Remote Desktop the sound comes out where you sit, if its settings say so</td></tr>
 <tr><td>"The radio's keys are locked"</td><td>Click <strong>Lock keys</strong>, or hold F on the radio</td></tr>
 <tr><td>Only 2 to 4 fps</td><td>That is normal when nothing on the screen moves</td></tr>
 <tr><td>A frequency you typed isn't the one you hear</td><td>The radio may be in cross band (XB at the top). Click <strong>Single VFO</strong></td></tr>
@@ -234,7 +311,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p>Transmitting needs a licence on almost every band this radio covers. This page is not for transmitting.</p>
 
 <h2 id="privacy">Your data</h2>
-<p>The page has no accounts, adverts or tracking, and its code sends nothing out. The Morse decoder listens only between Start and Stop. The sound is read on your computer, and isn't recorded or sent anywhere. Your settings, station lists and location stay in your browser. If you use the online copy, the company hosting it (GitHub) can see that your computer asked for the page, as with any website.</p>
+<p>The page has no accounts, adverts or tracking, and its code sends nothing out. The Morse and packet decoders listen only between Start and Stop. The activity log records only after you click Start, or if you left it on. All sound stays on your computer and is never sent anywhere. Your settings, station lists and location stay in your browser. If you use the online copy, the company hosting it (GitHub) can see that your computer asked for the page, as with any website.</p>
 <p>To delete everything, clear this site's data in your browser's settings.</p>
 </main>
 </body>
