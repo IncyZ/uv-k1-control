@@ -20,7 +20,7 @@ const KEYPAD = [
 
 const SHORTCUTS = {
   Enter: KEY.MENU, m: KEY.MENU, Escape: KEY.EXIT, Backspace: KEY.EXIT,
-  ArrowUp: KEY.UP, ArrowLeft: KEY.UP, ArrowDown: KEY.DOWN, ArrowRight: KEY.DOWN,
+  ArrowUp: KEY.UP, ArrowLeft: KEY.DOWN, ArrowDown: KEY.DOWN, ArrowRight: KEY.UP,
   "*": KEY.STAR, "#": KEY.F, f: KEY.F, F1: KEY.SIDE1, F2: KEY.SIDE2, "[": KEY.SIDE1, "]": KEY.SIDE2,
 };
 for (let n = 0; n <= 9; n++) SHORTCUTS[n] = n;
@@ -90,6 +90,7 @@ function showFirmware() {
 function update() {
   if (link.frame && !link.app) checkHeard(link.frame);  // not in draw(), which stops while the tab is in the background
   if (!link.app) checkFm();
+  if (link.frame && !link.app) arrows.check(link.frame.screen);
   if (link.frame) strength.check(receiving());
   if (!drawQueued) {
     drawQueued = true;
@@ -134,7 +135,7 @@ function download(blob, name) {
 
 // To the radio, or to the live spectrum while KScope runs there.
 function sendKey(key, long) {
-  if (link.app) liveKey(key, long); else if (!strength.beforeKey(key, long)) link.press(key, long);
+  if (link.app) liveKey(key, long); else if (!strength.beforeKey(key, long)) link.press(arrows.forRadio(key, link.frame.screen), long);
 }
 
 function press(key) {
@@ -193,13 +194,14 @@ document.addEventListener("keydown", event => {
     saveScreenshot();
     return;
   }
-  if (event.ctrlKey || event.altKey || event.metaKey || (!link.connected && !link.app)) return;
+  if (event.ctrlKey || event.altKey || event.metaKey || (!link.connected && !link.app) || document.querySelector("dialog[open]")) return;
   if (event.key === "Escape" && document.fullscreenElement) return;  // leaves full screen, and isn't EXIT then
   // Leave typing, and Enter on a button the user tabbed to, to the page.
   if (event.target.closest("input, select")) return;
   if (event.key === "Enter" && event.target.closest("button, summary")) return;
-  const key = SHORTCUTS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+  let key = SHORTCUTS[event.key.length === 1 ? event.key.toLowerCase() : event.key];
   if (key === undefined) return;
+  if (/^Arrow(Left|Right)$/.test(event.key) && !link.app && link.frame && inRadioList(link.frame.screen)) key = otherArrow(key);  // left is back
   event.preventDefault();
   if (event.repeat || pcKeys.has(event.code)) return;
   pcKeys.set(event.code, key);

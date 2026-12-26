@@ -22,7 +22,10 @@
 <script src="fake-radio.js"></script>
 <div hidden><button id="hold"></button><p id="holdStatus"></p><button id="lockTimed"></button><button id="lockKeep"></button><button id="clearLockouts"></button><button id="fileSave"></button><button id="fileLoad"></button><input id="fileChoice"><div id="fileAsk"><p id="fileText"></p><button id="fileAdd"></button><button id="fileReplace"></button><button id="fileCancel"></button></div><div id="lockouts"></div><ul id="lockoutList"></ul><div id="quick"></div><p id="quickStatus"></p><section id="bands" aria-label="Favourite bands"><div id="bandHead"><h2>Favourite bands</h2><button id="saveBand" class="radio primary" title="Saves what the spectrum shows now: range, step, FM or AM, bandwidth and squelch">Save band + settings</button></div><form id="bandForm" hidden><input id="bandName" autocomplete="off" maxlength="30" aria-label="Name for this band"><button class="primary">Save</button><button type="button" id="bandCancel">Cancel</button></form><p id="bandStatus" role="status"></p><button id="bandDetails" hidden>Save details</button><p id="bandHelp">Set the spectrum up how you like it, then click Save band + settings.</p><ul id="bandList" hidden></ul></section><button id="quickDetails"></button><section id="fm" aria-label="FM radio"><h2>FM radio</h2><div id="fmNow"><div><strong id="fmMhz">Off</strong><span id="fmState"></span><details id="fmOpen"></details><span id="fmName"></span></div><button id="fmPower" class="radio" title="F 0. While it is on, the radio plays only this">Turn on</button></div><div id="fmButtons"><button id="fmPrevious" class="radio" title="The station before this one in the list">◀ Previous</button><button id="fmSeek" class="radio" title="Looks for the next station up the band">Seek</button><button id="fmNext" class="radio" title="The station after this one in the list">Next ▶</button><button id="fmDown" class="radio playing" title="0.1 MHz down">− 0.1</button><button id="fmAdd" class="playing" title="Adds what is playing to the list">Add to list</button><button id="fmUp" class="radio playing" title="0.1 MHz up">+ 0.1</button></div><form id="fmTune"><input id="fmInput" inputmode="decimal" autocomplete="off" placeholder="Such as 95.5" aria-label="FM frequency in MHz"><button class="radio">Tune</button><button type="button" id="fmBand" class="radio" title="Sets the radio's FM band to 87.5–108 MHz">Set 87.5–108M</button></form><p id="fmStatus" role="status"></p><button id="fmDetails" hidden>Save details</button><div id="fmHead"><span id="fmCount"></span><button id="fmRead" class="radio" title="Adds the stations stored in the radio to this list">Read from radio</button><button id="fmScan" class="radio" title="The radio searches the whole band and stores what it finds">Scan &amp; store</button></div><ul id="fmList"></ul></section></div>
 <script>const $ = id => document.getElementById(id), link = { connected: false }, tuner = new Tuner(link), update = () => {};</script>
+<script src="../arrows.js"></script>
 <script src="../buttons.js"></script>
+<script src="fake-memory.js"></script>
+<script src="../key-map.js"></script>
 <script src="../quick.js"></script>
 <script src="../strength.js"></script>
 <script>const openSpectrum = q => q.spectrum();  // the page's own is in radio-sound.js, and this is what it does without KScope</script>
@@ -370,6 +373,26 @@ async function quickCase(name, options, action, wanted) {
 }
 const pressButton = name => QUICK_BUTTONS.find(b => b[0] === name)[3];
 check("quick: captured main screen's step and bandwidth", mainSettings(real("normal")), { step: "12.50", listen: "25" });
+{
+  const settings = changes => { const memory = fakeMemory(changes); return decodeSettings(address => memory[address]); };
+  const some = (from, ...numbers) => numbers.map(n => from[n]);
+  const set = settings(), never = settings(Object.fromEntries(Array.from({ length: 0x1B0 }, (_, i) => [0xA000 + i, 255])));
+  check("key map: settings", some(set, 23, 24, 25, 26, 27, 18, 19, 20, 21, 44, 22, 28, 29, 30, 31, 32, 36, 37, 38, 39, 40, 42, 43, 49, 51, 53, 54),
+    ["Monitor", "FM radio", "Scan", "Torch", "Lock keys", "All", "On", "Channel 12", "None", "Channel 12", "Until it ends, and 3.5 s more", "After 30 s", "1 min", "1:4", "Percent", "+4 dB", "Always on", "1", "10", "RX", "On", "On", "Off", "300 ms", "Off", "Dual watch, answers on either", "4"]);
+  check("key map: more settings", some(set, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 71, 72, 74, 75, 76, 77, 79, 80, 81, 83, 84),
+    ["250 mW", "Classic", "Sound", "Off", "11", "Off", "Keys", "Classic", "Tiny", "AM OPEN, FM BOOST", "On", "On", "After 30 min", "Narrow", "50 of 63", "Fast", "Off", "Normal, 7 segment", "M0ABC", "On", "Off", "On", "Nowhere", "Off", "1400 mAh K1", "Left/right (UV-K1)"]);
+  check("key map: what the radio uses when nothing was ever set", some(never, 23, 24, 25, 26, 27, 54, 36, 37, 38, 59, 62, 64, 71, 75, 76, 79, 80), ["Monitor", "Nothing", "Scan", "Nothing", "Nothing", "1", "1 min", "0", "10", "10", "Tiny", "AM SHARP, FM FLAT", "Normal", "None", "Off", "Off", "Default+"]);
+  check("key map: RxMode", [[0, 0], [0, 1], [1, 0], [1, 1], [0, 3], [1, 3]].map(([cross, dual]) => settings({ [0xA00A]: cross, [0xA00C]: dual })[53].split(",")[0]), ["One frequency", "Dual watch", "Cross band", "Dual watch", "Watches all", "Watches all"]);
+  const dial = changes => { const memory = fakeMemory(changes), { vfo, channel, record, attributes } = dialPlace(a => memory[a]); return { vfo, channel, ...readDial([...memory.slice(record, record + 16)], [...memory.slice(attributes, attributes + 2)], channel) }; };
+  const a = dial(), b = dial({ [0xA0C3]: 1 });
+  check("key map: a frequency", [a.vfo, a.channel, a.mhz, ...some(a, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14)], ["A", null, "145.500", "12.5 kHz", "High, 5 W", "Off", "Off", "Off", "100.0 Hz", "−", "0.6 MHz", "Narrow", "Off", "FM", "Off", undefined]);
+  check("key map: a channel", [b.vfo, b.channel, b.mhz, ...some(b, 1, 2, 3, 9, 11, 12, 13, 14)], ["B", 11, "118.00833", "8.33 kHz", "SetPwr", "D032N", "Wide", "RX", "AM", "On", "5"]);
+  check("key map: the password isn't read", SETTING_BLOCKS.some(([address, size]) => address < 0xA0B4 && address + size > 0xA0B0), false);
+  const numbers = Object.values(KEY_MENU).flat().map(item => item[0]).sort((x, y) => x - y);
+  check("key map: every menu number once", numbers, Array.from({ length: 85 }, (_, i) => i + 1));
+  check("key map: numbers without a setting", numbers.filter(n => set[n] === undefined && b[n] === undefined), [15, 16, 17, 52, 73, 82, 85]);
+  check("key map: its questions", [askMemoryPacket(0xA000, 32).length, [...askMemoryPacket(0xA0A8, 8)].slice(4, 12).map((v, i) => v ^ REPLY_MASK[i])], [20, [0x1B, 5, 8, 0, 0xA8, 0xA0, 8, 0]]);
+}
 check("apps: the question about place 15", [...askAppPacket(14)], [171, 205, 6, 0, 38, 107, 22, 230, 32, 145, 50, 198, 220, 186]);
 {
   const answer = (place, status, flags, name) => [0xAB, 0xCD, 70, 0, ...[0x31, 7, 66, 0, place, status, ...Array(18).fill(1), flags, 0, ...[...name.padEnd(16, "\0")].map(c => c.charCodeAt(0)), ...Array(28).fill(3), 255, 255].map((b, i) => b ^ REPLY_MASK[i % 16]), 0xDC, 0xBA];
@@ -479,7 +502,7 @@ const quickCases = () => [
   follows("the spectrum had a very fine step", { main: AIR_VFO, step: 2 }, 128, 8.33, "AM", "25", 13456688),
   follows("already on the spectrum", { main: AIR_VFO, view: "spectrum" }, 128, 8.33, "AM", "25", 13456688),
   ...[3, 4, 6, 9].flatMap(n => [{ lose: [n] }, { late: n }]).map(fault => follows(`key ${JSON.stringify(fault)}`, { main: AIR_VFO, ...fault }, 128, 8.33, "AM", "25", 13456688)),
-  ...["main", "setting", "spectrum"].map(view => quickCase(`menu from ${view}`, { view }, pressButton("Menu"), (r, s) => [s.ok, r.view === "categories"])),
+  ...["main", "setting", "spectrum"].map(view => quickCase(`menu from ${view}`, { view }, k => k.menu(), (r, s) => [s.ok, r.view === "categories"])),
   ...["Single VFO", "Dual watch", "Cross band"].flatMap((name, mode) => [0, 1, 2, 3, 5].map(rxMode =>
     quickCase(`${name} from mode ${rxMode}`, { rxMode }, pressButton(name), (r, s) => [s.ok, r.rxMode === mode, r.view === "main", r.saves === (rxMode === mode ? 0 : 1)]))),
   ...[1, 2, 3, 4, 5, 6].flatMap(n => [{ lose: [n] }, { late: n }]).map(fault => quickCase(`Single VFO, key ${JSON.stringify(fault)}`, fault, pressButton("Single VFO"), (r, s) => [s.ok, r.rxMode === 0, r.view === "main", r.saves <= 2])),
@@ -489,9 +512,24 @@ const quickCases = () => [
   ...[0, 1].flatMap(vfo => [0, 2].map(rxMode => quickCase(`swap from ${vfo}, mode ${rxMode}`, { vfo, rxMode }, pressButton("Swap A / B"), (r, s) => [s.ok, r.vfo === 1 - vfo]))),
   quickCase("scan on and off", {}, async q => { await q.scan(); const on = q.tuner.link.scanning; await q.scan(); return on ? "on" : "off"; }, (r, s) => [s.ok, s.text === "on", !r.scanning]),
   quickCase("lock and unlock", {}, async q => { await q.lock(); const on = q.tuner.link.locked; await q.lock(); return on ? "on" : "off"; }, (r, s) => [s.ok, s.text === "on", !r.locked]),
-  quickCase("locked radio: says so", { locked: true }, pressButton("Menu"), (r, s) => [!s.ok, s.text.includes("locked"), !r.log.length]),
-  quickCase("FM radio", {}, pressButton("FM radio"), (r, s) => [s.ok, r.view === "fm"]),
-  quickCase("FM app missing", { app: false }, pressButton("FM radio"), (r, s) => [!s.ok, r.view === "main"]),
+  quickCase("locked radio: says so", { locked: true }, k => k.menu(), (r, s) => [!s.ok, s.text.includes("locked"), !r.log.length]),
+  // ▲ goes up on every screen, whichever way the radio's own keys go. With the unusual setting only the first press can go wrong.
+  ...[["main", { tuned: { units: 14550000 } }, r => r.tuned.units], ["spectrum", { view: "spectrum", start: 14420000, jump: 10000 }, r => r.start], ["fm", { view: "fm" }, r => r.fmApp.units]].flatMap(([where, options, value]) =>
+    [true, false].flatMap(flipped => [KEY.UP, KEY.DOWN].map(key => quickCase(`keypad arrow ${key === KEY.UP ? "up" : "down"}, ${where}, ${flipped ? "UV-K1" : "SetNav up/down"}`, { ...options, flipped }, async k => {
+      const mine = { ...arrows, turned: true, pressed: null, learn(turned) { this.turned = turned; } }, steps = [], { link } = k.tuner;
+      await sleep(100);
+      for (let i = 0; i < 3; i++) {
+        const before = value(link);
+        link.press(mine.forRadio(key, k.screen));
+        for (const end = performance.now() + 900; performance.now() < end; await sleep(20)) mine.check(k.screen);
+        steps.push(Math.sign(value(link) - before));
+      }
+      return steps.join();
+    }, (r, s) => { const way = key === KEY.UP ? 1 : -1; return [s.ok, s.text === [flipped ? way : -way, way, way].join()]; })))),
+  ...["categories", "list"].map(view => quickCase(`keypad arrows, ${view}`, { view }, async k => `${arrows.forRadio(KEY.UP, k.screen)} ${arrows.forRadio(KEY.DOWN, k.screen)}`, (r, s) => [s.text === `${KEY.UP} ${KEY.DOWN}`])),
+  quickCase("keypad arrows, setting", { view: "setting" }, async k => ({ ...arrows, turned: true }).forRadio(KEY.UP, k.screen) === KEY.DOWN, (r, s) => [s.text === true]),
+  quickCase("FM radio", {}, k => k.fmRadio(), (r, s) => [s.ok, r.view === "fm"]),
+  quickCase("FM app missing", { app: false }, k => k.fmRadio(), (r, s) => [!s.ok, r.view === "main"]),
   quickCase("find signal", { view: "spectrum" }, pressButton("Find signal"), (r, s) => [s.ok, r.view === "finder"]),
   ...[false, true].flatMap(flipped => [["Squelch +", 5], ["Squelch −", 3]].map(([name, squelch]) => quickCase(`${name}${flipped ? ", arrows swapped" : ""}`, { squelch: 4, flipped }, pressButton(name), (r, s) => [s.ok, r.squelch === squelch]))),
   quickCase("squelch at its limit", { squelch: 9 }, pressButton("Squelch +"), (r, s) => [s.ok, !r.log.length]),

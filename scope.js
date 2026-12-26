@@ -128,7 +128,7 @@ const live = {
   },
 
   start(band = this.band) {
-    if (!link.app) throw new Error("click Computer sound in the quick buttons first");
+    if (!link.app) throw new Error("click Start under Computer sound first");
     if (!band) throw new Error("click one of your favourite bands");
     const next = this.fit(band);
     if (![0, 1, 2].some(n => kscopeTunes(next.first + n * next.count * Number(next.step) * 50))) throw new Error("KScope can't receive that band");

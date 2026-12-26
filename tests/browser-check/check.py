@@ -98,10 +98,10 @@ try:
             ser.version = version; mouse("$('disconnect')"); time.sleep(.6); print("  firmware, disconnected:", look()); mouse("$('connect')"); time.sleep(4 if version else 8); print("  firmware,", version, look(), "keys", ev("link.keys.length")); shot("w_version.png") if version else None
     if any(a in sys.argv for a in ("names", "quick", "fm")):
         call("Emulation.setDeviceMetricsOverride", width=1300, height=1080, deviceScaleFactor=1, mobile=False)
-        fake = "\n".join((ROOT_PATH / "tests" / f).read_text(encoding="utf-8").replace('"use strict";', "") for f in ("spectrum-screen.js", "menu-screen.js", "fake-fm.js", "fake-radio.js"))
+        fake = "\n".join((ROOT_PATH / "tests" / f).read_text(encoding="utf-8").replace('"use strict";', "") for f in ("spectrum-screen.js", "menu-screen.js", "fake-fm.js", "fake-radio.js", "fake-memory.js"))
         mouse("$('disconnect')"); time.sleep(.5); print("not connected: buttons off", ev("[...document.querySelectorAll('#quick button')].map(b => b.disabled).join()"))
         ev("(0,eval)(" + json.dumps(fake + """;globalThis.fakeRadio = new FakeRadio({ delay: 60, countIndex: 0, step: 7, jump: 80000 });
-          link.press = (k, l) => fakeRadio.press(k, l);
+          link.press = (k, l) => fakeRadio.press(k, l); link.askVersion = () => fakeRadio.askVersion(); link.readMemory = (a, n) => fakeRadio.readMemory(a, n); fakeRadio.memory = fakeMemory();
           fakeRadio.onFrame = () => { link.frame = fakeRadio.frame; link.onChange(); };
           link.running = true; fakeRadio.onFrame(); link.set(true, 'Connected');""") + ")")
         if "fm" in sys.argv:
@@ -147,6 +147,13 @@ try:
             print(f"  quick {time.time() - start:.1f}s  {name}: {ev('$(`quickStatus`).textContent')} | problem {ev('!$(`quickDetails`).hidden')} | {ev('fakeRadio.view')} | arrows {ev('fakeRadio.jump / 100')}k")
             if name == "Lock keys": mouse(f"document.querySelectorAll('#quick button')[{i}]", .01); time.sleep(1.5); print("    again:", ev("$('quickStatus').textContent"))
         if "quick" in sys.argv:
+            show = lambda: ev("[keyMapBox.open, keyMapBox.querySelectorAll('.key').length, keyMapBox.querySelectorAll('tr').length, [...keyMapBox.querySelectorAll('.v')].filter(v => v.textContent).length, keyMapBox.querySelector('p').textContent, keyMapBox.scrollWidth <= keyMapBox.clientWidth].join(' | ')")
+            print("  key map:", show()); shot("q_keymap.png"); ev("keyMapBox.scrollTop = 1500"); time.sleep(.2); shot("q_keymap2.png")
+            was = ev("fakeRadio.log.length"); key("5", "Digit5"); [call("Input.dispatchKeyEvent", type=t, key="Escape", code="Escape", windowsVirtualKeyCode=27) for t in ("rawKeyDown", "keyUp")]; time.sleep(.3); print("  key map, after 5 and Esc: keys to the radio, open:", ev("fakeRadio.log.length") - was, ev("keyMapBox.open"))
+            for view, memory in (("spectrum", "fakeMemory()"), ("main", "null")):
+                ev(f"fakeRadio.view = '{view}'; fakeRadio.memory = {memory}; fakeRadio.show()"); time.sleep(.3); mouse("quickButton('Key map')", .01); time.sleep(.1)
+                while ev("tuner.busy"): time.sleep(.05)
+                print(f"  key map from {view}, memory {memory}:", show(), "|", ev("$('quickStatus').textContent + ' ' + fakeRadio.view + ' ' + [...keyMapBox.querySelectorAll('.wide span')].slice(0, 2).map(s => s.textContent)")); mouse("keyMapBox.querySelector('.primary')"); time.sleep(.2); print("    closed:", not ev("keyMapBox.open"))
             mine = lambda: ev("[[...document.querySelectorAll('#bandList .play')].map(b => b.innerText.replace(/\\n+/g, ' / ')).join(' ; '), $('bandStatus').textContent, 'form ' + !$('bandForm').hidden].join(' | ')")
             def click(sel):
                 mouse(sel, .01); start = time.time(); time.sleep(.05)

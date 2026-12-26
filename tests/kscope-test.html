@@ -8,6 +8,8 @@
 <script src="../link.js"></script>
 <script src="../morse.js"></script>
 <script src="fake-kscope.js"></script>
+<script src="fake-memory.js"></script>
+<script src="../key-map.js"></script>
 <script>
 "use strict";
 let failed = 0;
@@ -98,6 +100,12 @@ const size = list => Math.sqrt(list.reduce((a, v) => a + v * v, 0) / list.length
   check("Service doesn't say which apps it has", await link.askPlace(0), null);
   port.apps = { 2: "KScope-PC" };
   check("Fusion does", [await link.askPlace(0), await link.askPlace(2)], [{ place: 0, name: "", version: "" }, { place: 2, name: "KScope-PC", version: "\x03".repeat(12) }]);
+  Object.assign(port, { memory: fakeMemory(), reads: [] });
+  check("the memory isn't told without asking for the version first", [await link.ask(askMemoryPacket(0xA000, 16), new MemoryReader()), port.reads.length], [null, 0]);
+  const told = await readRadioSettings(link);
+  check("the settings, though one answer got lost", [told.firmware, told.vfo, told.channel, told.dial.mhz, told.settings[54], told.settings[23]], ["F4HWN v8.0.0", "A", null, "145.500", "4", "Monitor"]);
+  check("the power-on password isn't read", port.reads.filter(([address, size]) => address < 0xA0B4 && address + size > 0xA0B0), []);
+  port.memory = null;
   port.program = "kscope";
   check("KScope is found", [await until(() => link.app, 5000), link.connected, link.app?.version, link.status], [true, false, "1.0.1", APP_STATUS]);
   link.press(KEY.EXIT);

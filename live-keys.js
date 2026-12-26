@@ -5,7 +5,7 @@
 const TYPING_MS = 8000;  // digits are forgotten after this long without another
 let typedDigits = "", typedTimer = 0;
 
-const quickButton = name => [...$("quick").children].find(b => b.firstChild.textContent === name);
+const quickButton = name => [...$("quick").children].find(b => b.dataset.name === name);
 const needsBand = () => { if (!live.band) throw new Error("Click one of your favourite bands first"); };
 
 // What the quick buttons with the same names do here.
@@ -14,10 +14,6 @@ const LIVE_QUICK = {
   "Scan": sweepLive,
   "Squelch −": () => moveLiveSquelch(-1),
   "Squelch +": () => moveLiveSquelch(1),
-  "FM radio": async () => {
-    if (!link.app.fm) await FM_BUTTONS.fmPower();
-    return "FM radio on. Scan goes back to the sweep";
-  },
 };
 
 function sweepLive() {
@@ -32,7 +28,6 @@ function moveLiveSquelch(way) {
 }
 
 async function liveQuick(name, action, button) {
-  if (name === "Computer sound") return leaveApp();
   if (!LIVE_QUICK[name]) return leaveApp(() => useQuick(name, action, button));
   const { ok, text } = await runLive(LIVE_QUICK[name]);
   sayQuick(text, ok);
@@ -96,9 +91,9 @@ function liveKey(key, long) {
   if (key === KEY.EXIT) return typing ? sayQuick("") : leaveApp();
   if (key === KEY.UP || key === KEY.DOWN) return stepLive(key === KEY.UP ? 1 : -1);
   if (key === KEY.STAR && !long) return liveQuick("Scan");
-  if (key === KEY.MENU) return leaveApp(() => useQuick("Menu", keys => keys.menu(), quickButton("Menu")));
+  if (key === KEY.MENU) return leaveApp(() => useQuick("Menu", keys => keys.menu(), buttons.get(KEY.MENU)));
   leaveApp(async () => {
     await useQuick("Main screen", keys => keys.main(), quickButton("Main screen"));
-    if (whichScreen(link.frame?.screen) === "main" && !strength.beforeKey(key, long)) link.press(key, long);
+    if (whichScreen(link.frame?.screen) === "main" && !strength.beforeKey(key, long)) link.press(arrows.forRadio(key, link.frame.screen), long);
   });
 }

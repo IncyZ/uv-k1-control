@@ -27,7 +27,8 @@ const VERSION_TRIES = 3, VERSION_RETRY_MS = 2000, VERSION_PAUSE_MS = 400;
 const APP_ASK_MS = 1500, APP_EVERY_MS = 1000, APP_GONE_MS = 6000;
 const APP_STATUS = "Computer sound is on";
 
-const APP_PLACES = 96, PLACE_MS = 600;  // for apps in the radio (v7 has 64), and how long it gets to tell what is in one
+const APP_PLACES = 96;  // for apps in the radio (v7 has 64)
+const ANSWER_MS = 600, ANSWER_TRIES = 4;  // how long the radio gets to answer a question
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -51,7 +52,7 @@ class RadioLink {
     this.onSound = () => {};   // called with each piece of sound it sends
     this.onSweep = () => {};   // called with each part of a sweep, or a frequency it now skips
     this.writer = null;
-    this.onPlace = null;       // while an answer about an app is awaited
+    this.onAnswer = null;      // while an answer is awaited
     this.missing = 128;        // screen chunks not received yet
     this.keys = [];
     this.port = null;
@@ -132,18 +133,43 @@ class RadioLink {
     if (this.connected) this.keys.push([key, long]);  // never queue for later connections
   }
 
-  // What is in one of the radio's places for apps, or null if it doesn't say.
-  async askPlace(place) {
+  // Sends a question. Resolves to the first answer that is right, or null if none comes.
+  async ask(packet, reader, right = () => true) {
     if (!this.connected || !this.writer) return null;
-    const reader = new AppReader();
     try {
-      return await Promise.race([sleep(PLACE_MS).then(() => null), new Promise(resolve => {
-        this.onPlace = data => { const answer = reader.feed(data); if (answer?.place === place) resolve(answer); };
-        this.writer.write(askAppPacket(place)).catch(() => {});
+      return await Promise.race([sleep(ANSWER_MS).then(() => null), new Promise(resolve => {
+        this.onAnswer = data => { const answer = reader.feed(data); if (answer && right(answer)) resolve(answer); };
+        this.writer.write(packet).catch(() => {});
       })]);
     } finally {
-      this.onPlace = null;
+      this.onAnswer = null;
     }
+  }
+
+  // What is in one of the radio's places for apps, or null if it doesn't say.
+  askPlace(place) {
+    return this.ask(askAppPacket(place), new AppReader(), answer => answer.place === place);
+  }
+
+  // The firmware's version, or null.
+  async askVersion() {
+    for (let i = 0; i < ANSWER_TRIES && this.connected; i++) {
+      const version = await this.ask(ASK_VERSION, new VersionReader());
+      if (!version) continue;
+      this.firmware = version;
+      return version;
+    }
+    return null;
+  }
+
+  // The bytes at an address in the radio's memory, 8 to 64 of them, or null. Needs askVersion() first.
+  async readMemory(address, size) {
+    for (let i = 0; i < ANSWER_TRIES && this.connected; i++) {
+      const answer = await this.ask(askMemoryPacket(address, size), new MemoryReader(), a => a.address === address && a.bytes.length === size);
+      if (answer) return answer.bytes;
+      await this.ask(ASK_VERSION, new VersionReader());  // the radio may have been switched off and on
+    }
+    return null;
   }
 
   // Commands for KScope, only while it is there.
@@ -277,7 +303,7 @@ class RadioLink {
       while (open) {
         const { value, done } = await reader.read();
         if (done) break;
-        this.onPlace?.(value);
+        this.onAnswer?.(value);
         let received = null;
         if (this.app || performance.now() - lastFrame > APP_ASK_MS) {
           let heard = false;

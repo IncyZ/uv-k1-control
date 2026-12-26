@@ -104,7 +104,8 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><th>Computer key</th><th>Radio key</th></tr>
 <tr><td><kbd>0</kbd> to <kbd>9</kbd>, <kbd>*</kbd></td><td>the same</td></tr>
 <tr><td><kbd>#</kbd> or <kbd>F</kbd></td><td># / F</td></tr>
-<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>▲ ▼</td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>▲ ▼. ▲ always goes up: a higher frequency, or the line above in a list</td></tr>
+<tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Down and up, as the keys on a UV-K1</td></tr>
 <tr><td><kbd>Enter</kbd> or <kbd>M</kbd></td><td>MENU</td></tr>
 <tr><td><kbd>Esc</kbd> or <kbd>Backspace</kbd></td><td>EXIT</td></tr>
 <tr><td><kbd>[</kbd> or <kbd>F1</kbd>, <kbd>]</kbd> or <kbd>F2</kbd></td><td>Side 1, side 2</td></tr>
@@ -121,16 +122,15 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><td>Main screen</td><td>Goes back to the main screen from anywhere</td></tr>
 <tr><td>Spectrum with PC Sound</td><td>Opens the live spectrum around the main frequency, with the sound on the computer (see Computer sound). Without the KScope-PC app, or with the 2-pin cable, it opens the radio's own spectrum</td></tr>
 <tr><td>Spectrum</td><td>Opens the radio's own spectrum around the main frequency, with the sound on the radio. It uses the main screen's step. FM gets 12.5k bandwidth, which lets in less static. Between 118 and 137 MHz it uses AM, 8.33k steps and 25k bandwidth. The squelch starts on automatic, NORM</td></tr>
-<tr><td>Menu</td><td>Opens the radio's menu</td></tr>
 <tr><td>Single VFO, Dual watch, Cross band</td><td>Change how the radio uses its two frequencies (RxMode)</td></tr>
 <tr><td>Freq / Channel</td><td>Switches between frequencies and stored channels. The radio needs some channels stored</td></tr>
 <tr><td>Swap A / B</td><td>Makes the other frequency the main one</td></tr>
 <tr><td>Scan</td><td>Starts or stops scanning</td></tr>
 <tr><td>Lock keys</td><td>Locks or unlocks the radio's keypad</td></tr>
-<tr><td>FM radio</td><td>Opens or closes the FM radio</td></tr>
 <tr><td>Find signal</td><td>Opens the radio's search for a strong signal close by</td></tr>
 <tr><td>Squelch − and +</td><td>Change the squelch level, or move the yellow line on the spectrum</td></tr>
 <tr><td>Backlight</td><td>Changes the radio's backlight</td></tr>
+<tr><td>Key map</td><td>Shows what every key and menu number does, and in green how your radio is set at that moment, including the jobs of the side keys. It only reads, so it changes nothing. The power-on password is never read. The radio's spectrum, FM radio or Computer sound is closed first, because the radio can't answer meanwhile. Print makes a paper copy</td></tr>
 </table>
 
 <h2 id="spectrum">Using the spectrum</h2>
@@ -220,19 +220,19 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 
 <h2 id="sound">Computer sound over USB-C</h2>
 <p>The radio can send its sound over the USB-C lead you already use, with no audio cable. The radio doesn't do this by itself: it needs <strong>KScope-PC</strong>, a small app for the radio from <a href="https://github.com/dobrishinov/uvk1-kscope" target="_blank" rel="noopener">another project</a>, and the <strong>Fusion</strong> edition of the F4HWN firmware. The Service edition can't run apps. The radio can hold several firmwares and choose between them when it is switched on with <kbd>MENU</kbd> held.</p>
-<p>On the Service edition of v7 <kbd>F</kbd> <kbd>7</kbd> switches VOX on, and then the radio can transmit. So the button first asks the radio which apps it has, and presses nothing if it gets no answer.</p>
+<p>On the Service edition of v7 <kbd>F</kbd> <kbd>7</kbd> switches VOX on, and then the radio can transmit. So the page first asks the radio which apps it has, and presses nothing if it gets no answer.</p>
 <ol>
 <li>Install <strong>KScope-PC-with-Exit.app</strong>: see <a href="#install">What to put on the radio</a>. Then close UV Studio.</li>
-<li>Connect this page to the radio as usual and click <strong>Computer sound</strong> in the quick buttons. It starts KScope-PC, and the page shows a live spectrum of the band the radio was on. From the radio's main screen you hear its frequency for 5 seconds first, and <strong>Hold</strong> stays on it. From the radio's spectrum it sweeps straight away.</li>
+<li>Connect this page to the radio as usual and click <strong>Start</strong> under Computer sound over USB-C. It starts KScope-PC, and the page shows a live spectrum of the band the radio was on. From the radio's main screen you hear its frequency for 5 seconds first, and <strong>Hold</strong> stays on it. From the radio's spectrum it sweeps straight away.</li>
 <li>A sweep first measures the noise for a moment, then goes along the band, silently. When it finds a signal it stops, plays it on your computer and shows the station names, then sweeps on.</li>
 <li>Click a signal in the graph to stay on it, or click <strong>Hold</strong>. <strong>Back to spectrum</strong> sweeps again. To hear any other frequency, type it in the Computer sound panel and click <strong>Listen</strong>.</li>
 </ol>
 <p><img src="docs/screenshot.png" alt="The live spectrum with its waterfall"></p>
 <p>Your favourite bands, the arrows, the buttons beside the screen, the lockouts and the FM stations all work with the live spectrum. The dashed line is the squelch: signals above it stop the sweep. The meter at the top shows how strong the signal is. <strong>A / M</strong> switches between a line that follows the noise and one that stays where you put it. <strong>W / N / S</strong> changes how far above the noise it follows: WEAK 12 dB, NORM 8 dB, STRG 5 dB. The radio has one receiver for this, so the spectrum stands still while you listen. Below the graph is the waterfall: the last 3 minutes, with the newest at the top. The blue specks are noise, and each signal is a line, longer the longer someone talked. Its colour is its strength: blue is weak, then white, yellow and red. The frequency is written beside each one you heard. Where there are no specks, the radio was listening to a signal and not sweeping.</p>
 <p>It opens with manual squelch at −119 dBm, or automatic squelch if you have more noise than that. On the aircraft band it always opens with 128 steps of 8.33k, AM and 12.5k bandwidth. Your favourite bands keep their own settings. That includes a squelch for the live spectrum: set it and click <strong>Save over</strong>. Until you do, a favourite opens at −119 dBm. A favourite plays one frequency for 5 seconds first, the last one heard there or the middle, and then sweeps silently until it finds a signal.</p>
-<p>The keypad stays: type six digits to listen to a frequency (or fewer, then <kbd>MENU</kbd>), ▲ and ▼ move the spectrum by the ± value at the bottom, or go one step along while you stay on a frequency, and <kbd>*</kbd> sweeps again. <strong>Spectrum with PC Sound</strong>, <strong>Scan</strong>, <strong>FM radio</strong> and the squelch buttons work on the live spectrum too. The other buttons need the radio's own screen, so they close KScope first. <strong>Spectrum</strong> does that too, and opens the radio's own spectrum.</p>
-<p><kbd>EXIT</kbd>, on the keypad, or <strong>Computer sound</strong> again, closes KScope and goes back to the radio's main screen. That needs the KScope-PC from this page, version 1.0.1+2. With the original, 1.0.1, press <strong>EXIT</strong> on the radio itself.</p>
-<p>The Computer sound panel is always there. On the radio's own screens, <strong>Start</strong> does the same as the quick button, and <strong>Listen</strong> starts KScope-PC and plays the frequency you typed. Both need the USB-C cable.</p>
+<p>The keypad stays: type six digits to listen to a frequency (or fewer, then <kbd>MENU</kbd>), ▲ and ▼ move the spectrum by the ± value at the bottom, or go one step along while you stay on a frequency, and <kbd>*</kbd> sweeps again. <strong>Spectrum with PC Sound</strong>, <strong>Scan</strong> and the squelch buttons work on the live spectrum too. The other buttons need the radio's own screen, so they close KScope first. <strong>Spectrum</strong> does that too, and opens the radio's own spectrum.</p>
+<p><kbd>EXIT</kbd>, on the keypad, or <strong>Stop</strong> in the Computer sound panel, closes KScope and goes back to the radio's main screen. That needs the KScope-PC from this page, version 1.0.1+2. With the original, 1.0.1, press <strong>EXIT</strong> on the radio itself.</p>
+<p>The Computer sound panel is always there. On the radio's own screens, <strong>Listen</strong> also starts KScope-PC and plays the frequency you typed. Both need the USB-C cable.</p>
 <ul>
 <li><strong>Auto</strong> is AM on the aircraft bands and FM on the others.</li>
 <li><strong>Squelch</strong>: move it to just above what Signal shows when nobody is talking. While it sweeps, this is the dashed line in the graph, and moving it switches to manual. For a frequency you typed it is separate, and at the far left it is off, so you hear everything.</li>
@@ -277,7 +277,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <li>Click <strong>Start</strong>. The radio goes there, the spectrum shows the band around it, and the sound plays only during bursts. While Computer sound is on, choosing a channel is enough.</li>
 </ol>
 <p>Point at a message to see who sent it and to whom. The same message again within 10 minutes is shown once, with a count such as ×7 and the last time: aircraft repeat a message until the ground answers. The page also counts the bursts it heard, and says if the last one was damaged or of another kind.</p>
-<p>While the spectrum sweeps and this section is open, it also tries to read every signal the spectrum stops on, on any frequency. But the spectrum has to find a signal first, and by then the beginning of a short message has often gone. When you see bursts on a frequency, click <strong>Read messages</strong> beside Hold: the radio stays there and misses nothing. The list changes to the frequency heard last by itself, so <strong>Start</strong> does the same.</p>
+<p>While the spectrum sweeps and this section is open, it also tries to read every signal the spectrum stops on, on any frequency. But the spectrum has to find a signal first, and by then the beginning of a short message has often gone. When you see bursts on a frequency, click <strong>Decode message</strong> beside Hold: the radio stays there and misses nothing. The list changes to the frequency heard last by itself, so <strong>Start</strong> does the same.</p>
 <h3>Aircraft (ACARS)</h3>
 <p>Airliners and their airlines send each other short messages, such as take-off and landing times, weather and gates. The first line shows the aircraft's registration, its flight number and what the message is about. Where the page can, it says below that in plain words what is in it, such as where the aircraft is and how high, what the pilots ask the controllers, or where it will land. The small print is the message as it was sent; point at it to see all of it. Much of the rest is codes that only the airline knows. <strong>From the ground</strong> means it was sent to the aircraft.</p>
 <ul>

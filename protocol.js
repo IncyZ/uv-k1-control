@@ -76,13 +76,16 @@ class FrameDecoder {
   }
 }
 
-// Two questions of the radio's other protocol, which change nothing in the radio: which firmware it has (0x0514, ready packed), and
-// which app is in one of its places for apps (0x0730). Nothing else from that protocol belongs here: it can also erase the radio.
+// Three questions of the radio's other protocol, which change nothing in the radio: which firmware it has (0x0514, ready packed),
+// which app is in one of its places for apps (0x0730), and what is in a part of its memory (0x051B, only answered after a 0x0514 with the
+// same four bytes at its end). Nothing else from that protocol belongs here: it can also erase the radio.
 const ASK_VERSION = new Uint8Array([0xAB, 0xCD, 0x08, 0x00, 0x02, 0x69, 0x10, 0xE6, 0x44, 0xA8, 0x5A, 0x24, 0xB9, 0xA9, 0xDC, 0xBA]);
 const REPLY_MASK = [22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 213, 64, 19, 3, 233, 128];
 
-function askAppPacket(place) {
-  const message = [0x30, 0x07, 2, 0, place, 0];
+const askAppPacket = place => packQuestion([0x30, 0x07, 2, 0, place, 0]);
+const askMemoryPacket = (address, size) => packQuestion([0x1B, 0x05, 8, 0, address & 255, address >> 8, size, 0, 0x6A, 0x39, 0x57, 0x64]);
+
+function packQuestion(message) {
   let crc = 0;
   for (const byte of message) {
     crc ^= byte << 8;
@@ -105,7 +108,7 @@ class ReplyReader {
       if (buf[start] !== 0xAB || (start + 1 < buf.length && buf[start + 1] !== 0xCD)) continue;
       if (buf.length < start + 4) break;
       const size = buf[start + 2] | buf[start + 3] << 8, end = start + size + 8;
-      if (size < 20 || size > 80) continue;
+      if (size < 16 || size > 80) continue;
       if (buf.length < end) break;
       if (buf[end - 2] !== 0xDC || buf[end - 1] !== 0xBA) continue;
       const message = buf.slice(start + 4, start + 4 + size).map((b, i) => b ^ REPLY_MASK[i % 16]);
@@ -135,6 +138,14 @@ class AppReader extends ReplyReader {
     if (message[0] !== 0x31 || message[1] !== 0x07 || message.length < 70) return null;
     const there = message[5] === 0 && message[24] & 1;  // a whole app
     return { place: message[4], name: there ? this.text(message, 26) : "", version: there ? this.text(message, 42, 12) : "" };
+  }
+}
+
+class MemoryReader extends ReplyReader {
+  // { address, bytes }
+  read(message) {
+    if (message[0] !== 0x1C || message[1] !== 0x05 || message.length !== message[6] + 8) return null;
+    return { address: message[4] | message[5] << 8, bytes: message.slice(8) };
   }
 }
 

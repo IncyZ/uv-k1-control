@@ -205,7 +205,7 @@ function sayLog() {
   let text = activity.problem;
   if (!text && activity.on && link.app && sound.on && sound.byHand && !packets && !link.app.fm && sound.squelch <= SQUELCH_OPEN) text = "Nothing is logged while the squelch is off. Move it up until the hiss stops";
   const problem = !!text;
-  text ||= activity.on && !link.app && !link.connected ? `Waiting for the radio. ${count}` : activity.on && !link.app ? `Without sound: click Computer sound to record too. ${count}` : count;
+  text ||= activity.on && !link.app && !link.connected ? `Waiting for the radio. ${count}` : activity.on && !link.app ? `Without sound: start Computer sound to record too. ${count}` : count;
   if ($("logStatus").textContent !== text) $("logStatus").textContent = text;
   $("logStatus").classList.toggle("problem", problem);
 }

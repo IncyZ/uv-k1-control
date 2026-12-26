@@ -113,7 +113,7 @@ const vfoShown = screen => statusShows(screen, ONE_VFO_ICON) ? columns(screen, 7
 class QuickKeys {
   constructor(tuner) {
     this.tuner = tuner;
-    this.upLowers = false;  // the radio's SetNav setting can swap the arrow keys
+    this.upLowers = arrows.turned;
   }
 
   get screen() { return this.tuner.link.frame.screen; }
@@ -344,7 +344,7 @@ class QuickKeys {
         const changed = squelchLevel(screen);
         return ![null, now].includes(changed) && { changed };
       }, "The squelch didn't change");
-      if (changed > now !== raise) this.upLowers = !this.upLowers;
+      if (changed > now !== raise) arrows.learn(this.upLowers = !this.upLowers);
     }
     throw new Error("The squelch didn't settle");
   }
@@ -599,9 +599,8 @@ class QuickKeys {
 // [name, the radio's own way, what it does, action]
 const QUICK_BUTTONS = [
   ["Main screen", "EXIT", "Leaves the menu, spectrum or FM radio, and stops a scan", q => q.main()],
-  ["Spectrum with PC Sound", "", "Opens the live spectrum around the main screen's frequency, with the sound on this computer. Without the KScope-PC app on the radio, it opens the radio's own spectrum", q => openSpectrum(q)],
+  ["Spectrum with PC Sound", "with PC Sound", "Opens the live spectrum around the main screen's frequency, with the sound on this computer. Without the KScope-PC app on the radio, it opens the radio's own spectrum", q => openSpectrum(q)],
   ["Spectrum", "F 5", "Opens the radio's own spectrum around the main screen's frequency, with the sound on the radio", q => q.spectrum()],
-  ["Menu", "MENU", "Opens the radio's menu", q => q.menu()],
   ["Single VFO", "RxMode", "Shows and listens to one frequency", q => q.receiveMode("MAIN ONLY", "Single VFO")],
   ["Dual watch", "RxMode", "Listens to A and B in turn", q => q.receiveMode("DUAL RX RESPOND", "Dual watch")],
   ["Cross band", "RxMode", "Listens to the one without the arrow", q => q.receiveMode("CROSS BAND", "Cross band: you hear the one without the arrow")],
@@ -609,12 +608,11 @@ const QUICK_BUTTONS = [
   ["Swap A / B", "hold 2", "Moves the arrow to the other one", q => q.swap()],
   ["Scan", "hold *", "Starts scanning, or stops it", q => q.scan()],
   ["Lock keys", "hold F", "Locks the radio's keys, or unlocks them", q => q.lock()],
-  ["FM radio", "F 0", "Broadcast radio stations", q => q.fmRadio()],
   ["Find signal", "F 4", "Finds the frequency of a strong signal close by", q => q.finder()],
   ["Squelch −", "F ▼", "Lets weaker signals through. On the spectrum it lowers the yellow line", q => q.squelch(false)],
   ["Squelch +", "F ▲", "Blocks more noise. On the spectrum it raises the yellow line", q => q.squelch(true)],
-  ["Computer sound", "F 7", "Plays the radio's sound on this computer over USB-C, on the main screen's frequency. Needs the Fusion firmware and the KScope-PC app on the radio", q => openSound(q)],
   ["Backlight", "F 8", "Turns the radio's own light on or off", q => q.light()],
+  ["Key map", "settings", "Shows what every key and menu number does, and how the radio is set now. It only reads. On the radio's spectrum, FM radio or with Computer sound it goes to the main screen first", q => openKeyMap(q)],
 ];
 
 const quick = new QuickKeys(tuner);
@@ -643,8 +641,8 @@ $("quick").append(...QUICK_BUTTONS.map(([name, keys, about, action]) => {
   const button = document.createElement("button");
   const hint = document.createElement("small");
   hint.textContent = keys;
-  button.append(name);
-  if (keys) button.append(hint);
+  button.dataset.name = name;
+  button.append(name.endsWith(keys) ? name.slice(0, -keys.length).trim() : name, hint);  // "Spectrum", and small "with PC Sound"
   button.title = about;
   button.addEventListener("click", () => {
     button.blur();  // so Enter goes to the radio afterwards

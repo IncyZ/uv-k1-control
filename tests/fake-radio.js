@@ -10,7 +10,7 @@ class FakeRadio {
   // main: the VFO, as { mhz: 135.1, step: "8.33K", width: "WIDE", mode: 1 }; the spectrum then opens around it, as on the radio.
   // tuned: the main screen in full, with typing, as { units: 14550000, bands: { F3: { step: 1250, mode: 0 } } }; bands not given are 12.5k FM.
   // have no effect; late: this one takes 1.9 s. covered: a signal is drawn over the listening bandwidth; "gone": it can't be made out at all. app: false if it isn't installed.
-  constructor({ view = "main", countIndex = 1, step = 12, mode = 0, width = 0, start = 14413125, lose = [], covered = false, app = true, locked = false, gainMenu = false, delay = 20, late = 0, entry = "", vfo = 1, rxMode = 2, squelch = 1, channels = false, channel = false, modeItem = 12, wipe = 230, flipped = false, rxItem = 53, main = null, tuned = null, fm = {}, jump, auto = true, noLine = false, level = -122, sense = 1, floor = -130, apps = null, v8 = false } = {}) {
+  constructor({ view = "main", countIndex = 1, step = 12, mode = 0, width = 0, start = 14413125, lose = [], covered = false, app = true, locked = false, gainMenu = false, delay = 20, late = 0, entry = "", vfo = 1, rxMode = 2, squelch = 1, channels = false, channel = false, modeItem = 12, wipe = 230, flipped = true, rxItem = 53, main = null, tuned = null, fm = {}, jump, auto = true, noLine = false, level = -122, sense = 1, floor = -130, apps = null, v8 = false } = {}) {
     this.apps = apps;  // Fusion: { place: name }. null is the Service edition, where F 7 is VOX
     this.v8 = v8;
     this.chosen = Number(Object.keys(apps ?? { 0: 0 })[0]);
@@ -62,6 +62,20 @@ class FakeRadio {
     return this.apps && { place, name: this.apps[place] ?? "" };
   }
 
+  // The settings, with tests/fake-memory.js. Like the firmware's: no answer while an app is open.
+  async askVersion() {
+    await sleep(20);
+    return this.memory && this.view === "main" ? "F4HWN v8.0.0" : null;
+  }
+
+  async readMemory(address, size) {
+    await sleep(5);
+    return [...this.memory.slice(address, address + size)];
+  }
+
+  // The arrow keys as on the UV-K1, where "up" is the left one and lowers it, or not: the radio's SetNav.
+  upwards(key) { return (key === KEY.UP) !== this.flipped ? 1 : -1; }
+
   get band() { return this.tuned.bands[bandLabel(this.tuned.units)]; }
 
   // A digit on the main screen, as in MAIN_Key_DIGITS: each one after the first is tuned to at once, rounded to the band's step.
@@ -88,7 +102,7 @@ class FakeRadio {
     const again = arrow && this.fmHeld?.key === key && now < this.fmHeld.until;
     if (this.fmHeld && now < this.fmHeld.until) { this.missed++; clearTimeout(this.fmHeld.timer); }
     const timer = again ? 0 : setTimeout(() => {
-      this.fmApp.key(key, () => this.view === "fm" && this.show());
+      this.fmApp.key(arrow && this.flipped ? KEY.UP + KEY.DOWN - key : key, () => this.view === "fm" && this.show());
       if (!this.fmApp.open) this.view = "main";
       this.show();
     }, late + (arrow ? 0 : down));
@@ -114,7 +128,7 @@ class FakeRadio {
           if (!this.typed) this.tuned.units = this.backup;
           this.typedFor(8000);
         }
-        if (key === KEY.UP || key === KEY.DOWN) this.tuned.units += (key === KEY.UP ? 1 : -1) * this.band.step;
+        if (key === KEY.UP || key === KEY.DOWN) this.tuned.units += this.upwards(key) * this.band.step;
       }
       if (this.tuned && this.fKey && (key === KEY.SIDE1 || key === KEY.SIDE2)) {
         const at = MAIN_STEPS.indexOf(this.band.step) + (key === KEY.SIDE1 ? 1 : -1);
@@ -139,7 +153,7 @@ class FakeRadio {
       if (key === KEY.N4) this.view = "finder";
       if (key === KEY.N7) { if (this.apps) { this.view = "apps"; this.digits = ""; this.repeat = setInterval(() => this.show(), 300); } else this.vox = !this.vox; }
       if (key === KEY.N8) this.light = this.light === "on" ? "off" : "on";
-      if (key === KEY.UP || key === KEY.DOWN) this.squelch = Math.min(9, Math.max(0, this.squelch + ((key === KEY.UP) !== this.flipped ? 1 : -1)));
+      if (key === KEY.UP || key === KEY.DOWN) this.squelch = Math.min(9, Math.max(0, this.squelch + this.upwards(key)));
     } else if (this.view === "apps") {
       const places = Object.keys(this.apps).map(Number).sort((a, b) => a - b), step = { [KEY.DOWN]: 1, [KEY.UP]: places.length - 1 }[key];
       if (step) this.chosen = places[(places.indexOf(this.chosen) + step) % places.length];
@@ -186,6 +200,7 @@ class FakeRadio {
       if (key === KEY.N8 && this.jump > 10000) this.jump -= 4 * FAKE_STEPS[this.step];
       if (key === KEY.N0) this.mode = (this.mode + 1) % 3;
       if (key === KEY.N6) this.width = (this.width + 1) % 3;
+      if (key === KEY.UP || key === KEY.DOWN) this.start += this.upwards(key) * this.jump;
       if (key === KEY.N5) { this.entry = ""; this.view = "entry"; }
       if (key === KEY.EXIT) this.view = "main";
     }

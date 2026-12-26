@@ -75,7 +75,6 @@ function clearLevel() {
 
 function showSound() {
   const there = !!link.app;
-  quickButton("Computer sound").classList.toggle("on", there);
   $("soundListen").textContent = panelListens() ? "Stop" : "Listen";
   $("soundListen").classList.toggle("on", panelListens());
   $("soundRecord").disabled = !sound.on && !live.on && !sound.wav;
@@ -134,11 +133,11 @@ async function openPlayer() {
 
 // Listens to what is typed. While it is on already, it only moves there. The spectrum is started first if it isn't on; the Message decoder also takes it along.
 async function startSound() {
-  if (!link.app) throw new Error("click Computer sound in the quick buttons first");
+  if (!link.app) throw new Error("click Start under Computer sound first");
   const units = readMhz($("soundMhz").value);
   if (units === null) throw new Error("Type a frequency from 18 to 630 or 840 to 1300 MHz, such as 145.500");
   await openPlayer();
-  if (!link.app) throw new Error("click Computer sound in the quick buttons first");
+  if (!link.app) throw new Error("click Start under Computer sound first");
   const asked = ++sound.asked;
   if (!live.on || (packets && !live.shows(units))) {
     sound.moving = true;
@@ -168,7 +167,7 @@ function stopSound(text = "", problem = false) {
   showSound();
 }
 
-// The Computer sound button. From the radio's spectrum it sweeps that band; from the main screen it plays the frequency there first.
+// Start in the panel. From the radio's spectrum it sweeps that band; from the main screen it plays the frequency there first.
 // The Spectrum with PC Sound button. The live spectrum is much the better one: it draws the radio's readings, and not its small screen. The user chose it
 // (2026-12-25). The radio's own has its button next to it, and opens here on radios without KScope.
 let noKscope = false;
@@ -234,7 +233,7 @@ async function goBack() {
   if (!link.connected || link.app || tuner.busy) return;
   sessionStorage.removeItem(RETURN_STORE);
   if (next) return next();
-  await useQuick("Main screen", keys => keys.main(), quickButton("Computer sound"));
+  await useQuick("Main screen", keys => keys.main(), quickButton("Main screen"));
 }
 
 // The panel's own Start, and Listen when KScope isn't running yet.
@@ -342,7 +341,7 @@ $("soundTune").addEventListener("submit", event => {
 $("liveSweep").addEventListener("click", event => {
   event.currentTarget.blur();
   if (!link.app) return openFromPanel($("liveSweep"));
-  if (live.on && !live.staying) return stopSound();
+  if (live.on && !live.staying) { stopSound(); return leaveApp(); }
   runLive(() => live.back()).then(({ ok, text }) => { if (!ok) saySound(text, true); });
 });
 for (const [id, way] of [["soundDown", -1], ["soundUp", 1]]) {

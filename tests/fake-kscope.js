@@ -47,6 +47,7 @@ class FakeKscopePort {
       if (bytes[0] === 0x55 && bytes[1] === 0xAA) this.budget = 15;
       if (bytes[0] === 0xAB) this.log.push(["to the screen", ...bytes]);
       const message = [...bytes.slice(4)].map((b, i) => b ^ REPLY_MASK[i % 16]);
+      if (this.memory) this.tell(message);
       if (this.apps && message[0] === 0x30 && message[1] === 7) {  // Fusion
         const name = this.apps[message[4]], label = [...(name ?? "").padEnd(16, "\0")].map(c => c.charCodeAt(0));
         this.send([0xAB, 0xCD, 70, 0, ...[0x31, 7, 66, 0, message[4], name ? 0 : 2, ...Array(18).fill(1), 1, 0, ...label, ...Array(28).fill(3), 255, 255].map((b, i) => b ^ REPLY_MASK[i % 16]), 0xDC, 0xBA]);
@@ -62,6 +63,18 @@ class FakeKscopePort {
       if ((rx.slice(2, -1).reduce((a, b) => a + b, 0) & 255) === sum) { this.heardAt = performance.now(); this.command(type, rest); }
       rx.length = 0;
     }
+  }
+
+  // The version, and the memory: only with the session bytes of the last question about the version, as in the firmware's uart.c.
+  tell(message) {
+    const session = at => message.slice(at, at + 4).join(), text = [..."F4HWN v8.0.0".padEnd(16, "\0")].map(c => c.charCodeAt(0));
+    const reply = body => this.send([0xAB, 0xCD, body.length, 0, ...[...body, 255, 255].map((b, i) => b ^ REPLY_MASK[i % 16]), 0xDC, 0xBA]);
+    if (message[0] === 0x14) { this.session = session(4); reply([0x15, 5, 36, 0, ...text, ...Array(20).fill(0)]); }
+    if (message[0] !== 0x1B || session(8) !== this.session) return;
+    const address = message[4] | message[5] << 8, size = message[6];
+    this.reads.push([address, size]);
+    if (this.reads.length === 3) return;  // one gets lost
+    reply([0x1C, 5, size + 4, 0, message[4], message[5], size, 0, ...this.memory.slice(address, address + size)]);
   }
 
   command(type, p) {

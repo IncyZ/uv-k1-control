@@ -1,5 +1,13 @@
 # Changes
 
+## 0.4.3 (26 December 2026)
+
+- A new quick button, **Key map**: what every key and menu number does, with your radio's own settings read from it at that moment. It can be printed
+- Read messages, beside Hold, is now called **Decode message**, because it starts the Message decoder
+- ▲ on the page always goes up and ▼ down. On the UV-K1 they worked the opposite way around
+- Stop under Computer sound goes back to the radio's main screen
+- The quick buttons have one look. Menu, FM radio and Computer sound are gone: the MENU key, the FM radio section and Spectrum with PC Sound do the same
+
 ## 0.4.2 (26 December 2026)
 
 - Closing Computer sound goes back to the radio's main screen much faster, without a half-drawn screen

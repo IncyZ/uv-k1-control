@@ -53,7 +53,7 @@ function showPackets() {
 const messagesOn = units => [...$("packetWhere").options].find(o => o.value && Math.abs(readMhz(o.value) - units) < 100);
 function showRead() {
   $("readHere").hidden = !heard;
-  $("readHere").textContent = packets ? "Stop reading" : "Read messages";
+  $("readHere").textContent = packets ? "Stop decoding" : "Decode message";
   $("readHere").classList.toggle("on", !!packets);
   $("readHere").title = packets ? "Stops the Message decoder" : "Stays here and turns the bursts of noise into words, in the Message decoder on the right";
 }
@@ -266,7 +266,7 @@ async function startPackets(mhz = $("packetWhere").value) {
   try {
     if (!link.app) {
       sayPackets("Starting Computer sound…");
-      await useQuick("Computer sound", openSound, [...$("quick").children].find(b => b.textContent.startsWith("Computer sound")), sayPackets);
+      await useQuick("Computer sound", openSound, $("liveSweep"), sayPackets);
       if (!link.app) return;  // it has said why
     }
     along = null;
