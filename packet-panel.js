@@ -3,14 +3,20 @@
 "use strict";
 
 const PACKET_STORE = "uvk1-packet", PACKET_OPEN_STORE = "uvk1-packet-open", LINES_STORE = "uvk1-packet-lines";
-const PACKETS_KEPT = 300;
+const PACKETS_KEPT = 300, KEPT_MS = 24 * 3600000;
 const REPEAT_MS = 10 * 60000;  // the same message again within this is one line with a count: an aircraft repeats it until the ground answers
+const PART_MS = 60000;      // the next part of a long message comes within this
+const ROUND = ["131.725", "131.825", "131.525"];         // the choice "round": one after the other
+const ROUND_MS = 15000, ROUND_MOST_MS = 60000;           // on each, and this long after a burst there, but no longer in all than the second
 const BURST_DB = 10;        // above the noise, for a signal
+const NOISY = -110;         // dBm: more background noise than this hides weak aircraft. In a quiet place it is about -120
+const NO_BURST_MS = 30000;     // without any burst, before it says why
 const BURST_END_MS = 700;   // the level comes 5 times a second, and a packet is read only once it has ended
 const KEPT_S = 60;          // of sound, for the file
 
 let packets = null;         // what is running: { decoder, aircraft, rate, noise, level, bursts, read, burst, before, kept }
 let packetsStarting = false;
+let along = null;           // while it isn't: { units, rate, decoder }, which tries whatever the radio stops on
 let packetLines = [];       // [{ at, last, count, key, units, item, ...packet }], oldest first
 
 // What the places in the list are for, in words for somebody new to radio.
@@ -20,8 +26,11 @@ const ABOUT = {
   "144.950": NETWORK_ABOUT, "144.9375": NETWORK_ABOUT, "144.925": NETWORK_ABOUT,
   "144.800": "Amateurs' cars, homes and weather stations send where they are, or their weather.",
   "145.825": "The Space Station repeats amateurs' messages. It can be heard for about 10 minutes at a time, a few times a day.",
-  "": "Type any frequency in Computer sound. On the airband this reads aircraft messages, anywhere else amateur ones.",
+  round: "Listens to the main aircraft channels one after the other, 15 seconds each, and stays longer where something is being sent. The radio can hear only one at a time.",
+  "": "The frequency heard last, or typed in Computer sound. On the airband this reads aircraft messages, anywhere else amateur ones.",
 };
+const OFF_TEXT = "Off. Click Start to stay on this channel and read what is sent";
+const ALONG_TEXT = "Tries to read every signal the spectrum stops on. The stop often comes too late for a whole message: Start stays on this channel and misses nothing";
 
 const packetTime = at => at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -31,7 +40,7 @@ function sayPackets(text, problem = false) {
 }
 
 function showPackets() {
-  if (!packets && !packetsStarting && !$("packetStatus").textContent) sayPackets("Off. Click Start to stay on this channel and read what is sent");
+  if (!packets && !packetsStarting && !$("packetStatus").textContent) sayPackets(OFF_TEXT);
   $("packetStart").textContent = packets ? "Stop" : "Start";
   $("packetStart").classList.toggle("on", !!packets);
   $("packetStart").disabled = packetsStarting;
@@ -40,30 +49,53 @@ function showPackets() {
   showRead();
 }
 
-// The button beside Hold, when the frequency last heard is one of those in the list.
+// The one in the list for a frequency, if there is one.
 const messagesOn = units => [...$("packetWhere").options].find(o => o.value && Math.abs(readMhz(o.value) - units) < 100);
 function showRead() {
-  $("readHere").hidden = !heard || !messagesOn(heard.units);
+  $("readHere").hidden = !heard;
   $("readHere").textContent = packets ? "Stop reading" : "Read messages";
   $("readHere").classList.toggle("on", !!packets);
   $("readHere").title = packets ? "Stops the Message decoder" : "Stays here and turns the bursts of noise into words, in the Message decoder on the right";
 }
 
+// From names.js, when the spectrum stops on a signal: the list goes along to its channel, so that Start reads what was just heard.
+// One that isn't in the list is in Computer sound by now. Not while it runs, nor while somebody is choosing.
+function followHeard() {
+  const option = messagesOn(heard.units);
+  if (packets || packetsStarting || document.activeElement === $("packetWhere") || (!option && !link.app)) return;
+  if ($("packetWhere").value === "round" && ROUND.includes(option?.value)) return;  // that is one of them
+  chooseChannel(option?.value ?? "");
+}
+
+function chooseChannel(value) {
+  showTyped();
+  if ($("packetWhere").value === value) return;
+  $("packetWhere").value = value;
+  showAbout();
+}
+
+// The last in the list says which frequency it means.
+function showTyped() {
+  const units = readMhz($("soundMhz").value), text = units === null ? "The frequency in Computer sound" : `${soundMhz(units)} · heard last, or typed`;
+  const option = [...$("packetWhere").options].at(-1);
+  if (option.textContent !== text) option.textContent = text;
+}
+
 function readHere() {
   if (packets) return stopPackets();
-  $("packetWhere").value = messagesOn(heard.units).value;
-  showAbout();
+  const { units } = heard;
+  chooseChannel(messagesOn(units)?.value ?? "");
   $("packet").open = true;
   $("packet").scrollIntoView({ block: "nearest" });
-  startPackets();
+  startPackets(soundMhz(units));
 }
 
 // { head: beside the time, who, plain: lines in plain words, text, about: for hovering }
 function packetWords(p) {
   if (p.aircraft) {
-    const who = p.from || "all aircraft";
+    const who = p.from || "all aircraft", explained = acarsWords(p);
     return {
-      head: p.fromAircraft ? "From an aircraft" : "From the ground", who: [p.fromAircraft ? p.from : `To ${who}`, p.flight && `flight ${p.flight}`, p.kind].filter(Boolean).join(" · "), plain: acarsWords(p),
+      head: p.fromAircraft ? "From an aircraft" : "From the ground", who: [p.fromAircraft ? p.from : `To ${who}`, p.flight && `flight ${p.flight}`, p.kind].filter(Boolean).join(" · "), plain: explained.length || !p.follows ? explained : [`The rest of its message of ${p.follows}`],
       text: p.text + (p.more ? " (continues)" : ""),
       about: `${p.fromAircraft ? `Sent by the aircraft with registration ${p.from}${p.flight ? `, flying as ${p.flight}` : ""}` : `Sent from the ground to ${p.from ? `the aircraft with registration ${p.from}` : who}`}. Message code ${p.label}: ${p.kind}`,
     };
@@ -76,15 +108,25 @@ function packetWords(p) {
 
 const packetHead = l => [packetTime(l.at), `${soundMhz(l.units)} MHz`, packetWords(l).head, l.count > 1 && `×${l.count}, last ${packetTime(l.last)}`].filter(Boolean).join(" · ");
 
-function addPacket(packet) {
+function addPacket(packet, units = sound.units) {
   if (packets) packets.read++;
-  const now = new Date(), key = JSON.stringify([sound.units, packet]), before = packetLines.findLast(l => l.key === key);
+  const now = new Date(), key = JSON.stringify([units, packet]), before = packetLines.findLast(l => l.key === key);
   if (before && now - before.last < REPEAT_MS) {
     Object.assign(before, { last: now, count: before.count + 1 });
     before.item.querySelector("small").textContent = packetHead(before);
+    keepLines();
     return showPackets();
   }
-  addLine({ ...packet, at: now, last: now, count: 1, key, units: sound.units });
+  // A long message comes in parts.
+  const part = packet.aircraft && packetLines.findLast(l => l.from === packet.from && l.label === packet.label && l.fromAircraft === packet.fromAircraft && l.units === units);
+  const follows = part?.more && now - part.last < PART_MS ? packetTime(part.at) : "";
+  addLine({ ...packet, follows, at: now, last: now, count: 1, key, units });
+  keepLines();
+}
+
+// The list stays when the page is refreshed or closed, for a day.
+function keepLines() {
+  try { localStorage.setItem(LINES_STORE, JSON.stringify(packetLines.map(({ item, ...line }) => line))); } catch {}  // no room: then it doesn't
 }
 
 function addLine(line) {
@@ -129,15 +171,57 @@ class LastSound {
 
 // From radio-sound.js, with all of the sound.
 function takePackets(samples, rate) {
-  if (!packets) return;
+  if (!packets) return readAlong(samples, rate);
   const aircraft = inAirband(sound.units);
   if (packets.rate !== rate || packets.aircraft !== aircraft) {
-    const decoder = aircraft ? new AcarsDecoder(rate, m => addPacket({ ...m, aircraft })) : new PacketDecoder(rate, addPacket);
+    const decoder = aircraft ? new AcarsDecoder(rate, m => addPacket({ ...m, aircraft })) : new PacketDecoder(rate, p => addPacket(p));
     Object.assign(packets, { rate, aircraft, decoder, kept: new LastSound(rate), burst: null });
     showPackets();
   }
   packets.kept.add(samples);
   packets.decoder.feed(samples);
+}
+
+// A named airband channel that isn't in the list is for talking: say so, or no messages looks like a fault.
+function alongText(units) {
+  const name = !messagesOn(units) && inAirband(units) && heard?.units === units && heard.stations[0]?.name;
+  return name ? `${soundMhz(units)} MHz is ${name}: normally people talking, with no messages to read` : ALONG_TEXT;
+}
+
+// Without Start it tries every signal, on any frequency, while the panel is open. The decoders pass on only what has a right check sum, so voices give nothing.
+function readAlong(samples, rate) {
+  if (link.app?.fm || packetsStarting || !$("packet").open) { along = null; return; }
+  const { units } = sound;
+  if (along?.units !== units || along.rate !== rate) {
+    const aircraft = inAirband(units);
+    along = { units, rate, decoder: aircraft ? new AcarsDecoder(rate, m => addPacket({ ...m, aircraft }, units)) : new PacketDecoder(rate, p => addPacket(p, units)) };
+    sayPackets(alongText(units));
+  }
+  along.decoder.feed(samples);
+}
+
+// Where a choice in the list starts, and whether it goes on from there.
+function startAt(choice) {
+  const round = choice === "round", now = performance.now();
+  if (choice) $("soundMhz").value = round ? ROUND[0] : choice;
+  packets.round = round ? { at: 0, from: now, until: now + ROUND_MS } : null;
+}
+
+// The next channel of the round, when nothing has come here for a while.
+function goRound() {
+  const { round } = packets, now = performance.now();
+  if (!round) return;
+  if (sound.units !== readMhz(ROUND[round.at])) {  // somebody went to another frequency
+    packets.round = null;
+    return chooseChannel(messagesOn(sound.units)?.value ?? "");
+  }
+  if (packets.burst) round.until = Math.min(now + ROUND_MS, round.from + ROUND_MOST_MS);
+  if (now < round.until || packets.burst) return;
+  Object.assign(round, { at: (round.at + 1) % ROUND.length, from: now, until: now + ROUND_MS });
+  Object.assign(packets, { noise: null });
+  $("soundMhz").value = ROUND[round.at];
+  sound.units = readMhz(ROUND[round.at]);
+  tryListen();
 }
 
 // Counts the bursts, to tell what couldn't be read from nothing being there. Called with each level the radio sends.
@@ -159,6 +243,14 @@ function checkBurst(level) {
   }
 }
 
+// Why there may be nothing: otherwise it looks like a fault.
+function quietText() {
+  const { since, bursts, noise } = packets;
+  if (bursts || noise === null || performance.now() - since < NO_BURST_MS) return "";
+  return noise > NOISY ? `Background noise is high here (${Math.round(noise)} dBm), which hides weak signals. Try the aerial by a window, away from chargers and screens`
+    : "Nothing strong enough yet. Minutes without any are normal";
+}
+
 // AM for aircraft. FM for the others, and Raw: both speeds need the sound from before the radio's filter, 9600 most of all.
 function setPacketMode(units) {
   const aircraft = inAirband(units);
@@ -166,7 +258,7 @@ function setPacketMode(units) {
   $("soundRaw").checked = !aircraft;
 }
 
-async function startPackets() {
+async function startPackets(mhz = $("packetWhere").value) {
   if (packets || packetsStarting) return;
   if (tuner.busy) return sayPackets("The radio is busy. Try again in a moment", true);
   packetsStarting = true;
@@ -177,13 +269,14 @@ async function startPackets() {
       await useQuick("Computer sound", openSound, [...$("quick").children].find(b => b.textContent.startsWith("Computer sound")), sayPackets);
       if (!link.app) return;  // it has said why
     }
-    const chosen = $("packetWhere").value;
-    if (chosen) $("soundMhz").value = chosen;
+    along = null;
     const before = { mode: $("soundMode").value, raw: $("soundRaw").checked };
-    packets = { decoder: null, aircraft: null, rate: 0, noise: null, open: false, bursts: 0, read: 0, damaged: 0, other: 0, burst: null, last: "", kept: { count: 0 }, before };
+    packets = { decoder: null, aircraft: null, rate: 0, noise: null, open: false, bursts: 0, read: 0, damaged: 0, other: 0, burst: null, last: "", since: performance.now(), kept: { count: 0 }, before };
+    startAt(mhz);
+    showTyped();
     setPacketMode(readMhz($("soundMhz").value));
     await startSound();
-    localStorage.setItem(PACKET_STORE, chosen);
+    localStorage.setItem(PACKET_STORE, $("packetWhere").value);
   } catch (error) {
     if (packets) endPackets();
     sayPackets(error.message, true);
@@ -201,6 +294,7 @@ function endPackets() {
   rememberSound();
   packets.kept = { count: 0 };
   packets = null;
+  if (live.on) followMode(live.band);
 }
 
 function stopPackets(text = "", problem = false) {
@@ -212,13 +306,16 @@ function stopPackets(text = "", problem = false) {
 }
 
 setInterval(() => {
-  if (!packets || packetsStarting) return;
+  if (document.activeElement !== $("packetWhere")) showTyped();
+  if (!packets && along && !live.on && !sound.on) { along = null; sayPackets(OFF_TEXT); }
+  if (!packets || packetsStarting || sound.moving) return;
   if (!sound.on || !sound.byHand || link.app?.fm) return stopPackets(link.app ? "Stopped, because the radio went to something else" : "The radio's sound was stopped", !link.app);
   if (inAirband(sound.units) !== ($("soundMode").value === "AM")) {  // moved there or away by hand
     setPacketMode(sound.units);
     tryListen();
   }
-  const { bursts, read, last } = packets;
+  goRound();
+  const { bursts, read } = packets, last = packets.last || quietText();
   sayPackets([`Listening on ${soundMhz(sound.units)} MHz`, `${bursts} burst${bursts === 1 ? "" : "s"}, ${read} message${read === 1 ? "" : "s"} read`, last].filter(Boolean).join(". "));
   $("packetSound").disabled = !packets.kept.count;
 }, 250);
@@ -238,10 +335,11 @@ const showAbout = () => { $("packetAbout").textContent = ABOUT[$("packetWhere").
 $("packetWhere").addEventListener("change", event => {
   event.target.blur();
   showAbout();
-  if (!packets || !event.target.value) return;
-  $("soundMhz").value = event.target.value;
-  setPacketMode(readMhz(event.target.value));
-  Object.assign(packets, { noise: null, burst: null, last: "" });
+  if (!event.target.value) return;
+  if (!packets) { if (link.app) startPackets(); return; }  // choosing is enough while Computer sound is on
+  startAt(event.target.value);
+  setPacketMode(readMhz($("soundMhz").value));
+  Object.assign(packets, { noise: null, burst: null, last: "", since: performance.now() });
   localStorage.setItem(PACKET_STORE, event.target.value);
   tryListen();
 });
@@ -249,6 +347,7 @@ $("packetClear").addEventListener("click", event => {
   event.currentTarget.blur();
   packetLines = [];
   $("packetText").replaceChildren();
+  keepLines();
   showPackets();
 });
 $("packetSave").addEventListener("click", event => {
@@ -268,11 +367,7 @@ $("packetSound").addEventListener("click", event => {
 $("packet").open = localStorage.getItem(PACKET_OPEN_STORE) === "1";
 $("packet").addEventListener("toggle", () => localStorage.setItem(PACKET_OPEN_STORE, $("packet").open ? "1" : "0"));
 showAbout();
-// The list stays when the page is refreshed, in this tab.
-addEventListener("pagehide", () => {
-  try { sessionStorage.setItem(LINES_STORE, JSON.stringify(packetLines.map(({ item, ...line }) => line))); } catch {}  // no room: then it doesn't
-});
 try {
-  for (const line of JSON.parse(sessionStorage.getItem(LINES_STORE)) ?? []) addLine({ ...line, at: new Date(line.at), last: new Date(line.last) });
+  for (const line of JSON.parse(localStorage.getItem(LINES_STORE) ?? sessionStorage.getItem(LINES_STORE)) ?? []) if (Date.now() - new Date(line.last) < KEPT_MS) addLine({ ...line, at: new Date(line.at), last: new Date(line.last) });
 } catch { packetLines = []; $("packetText").replaceChildren(); }
 showPackets();

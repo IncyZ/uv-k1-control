@@ -85,27 +85,29 @@ try:
     if mode == "packet":
         fake = (pathlib.Path(__file__).resolve().parents[1] / "fake-kscope.js").read_text(encoding="utf-8")
         call("Page.enable")
-        call("Page.addScriptToEvaluateOnNewDocument", source=fake + """; globalThis.fakePort = new FakeKscopePort({ program: 'kscope', level: -121 });
+        call("Page.addScriptToEvaluateOnNewDocument", source=fake + """; globalThis.fakePort = new FakeKscopePort({ program: 'kscope', level: -121 }); fakePort.steady = true;
           Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [fakePort], requestPort: async () => fakePort } });
           { let version, sets = 0; Object.defineProperty(globalThis, "pageVersion", { get: () => version, set: v => { version = sets++ ? v : v - 1; } }); }""")  # the page starts as an older version
         call("Page.reload"); time.sleep(1); wait_for("document.readyState === 'complete' && typeof startPackets === 'function' && link.app")
         def show(name): print(f"{name}:", ev("JSON.stringify([$('packetStart').textContent, $('packetStatus').textContent, [...document.querySelectorAll('#packetText li')].map(l => l.innerText.replace(/^[\\d:]+/, 'time')), sound.on, $('soundRaw').checked, $('soundMode').value, fakePort.config])"), flush=True)
         # One burst: its sound and its level, then noise again.
         burst = lambda js: (ev(f"(() => {{ fakePort.wave = {js}; fakePort.begun = performance.now(); fakePort.sent = 0; const long = fakePort.wave.length / fakePort.rate * 1000; const all = new Float32Array(fakePort.rate * 60); all.set(fakePort.wave); fakePort.wave = all; fakePort.level = -80; setTimeout(() => {{ fakePort.level = -121; }}, long); }})()"), time.sleep(3))
-        ev("$('packet').open = true; $('packetWhere').value = '144.950'; $('packetStart').click()"); time.sleep(1.5); show("started"); print("sent:", ev("JSON.stringify(fakePort.log.slice(-4))"))
+        ev("$('packet').open = true; $('packetWhere').value = '144.950'; $('packetStart').click()"); time.sleep(3.5); show("started"); print("sent:", ev("JSON.stringify(fakePort.log.slice(-4))"))
         ev("void (fakePort.wave = new Float32Array(38400 * 60))"); time.sleep(1)
         burst("packetSound(packetBytes({ from: 'GB7TST', to: 'BEACON', text: 'Test node\\rSecond line' }), 38400, { noise: .02 })"); show("1200 baud")
         burst("packetSound(packetBytes({ from: 'M0TST-9', to: 'APRS', via: ['GB7TST*'], text: '!5130.00N/00007.00W>Test' }), 38400, { fast: true, noise: .02 })"); show("9600 baud")
         burst("Float32Array.from({ length: 38400 }, () => (Math.random() - .5) * .6)"); show("something else")
         burst("(s => s.fill(0, s.length * .7 | 0, s.length * .8 | 0))(packetSound(packetBytes({ from: 'GB7TST', to: 'BEACON', text: 'A longer one that gets damaged' }), 38400, {}))"); show("damaged"); picture()
         ev("globalThis.saved = []; download = (blob, name) => saved.push([name.replace(/\\d/g, '0'), blob.size]); $('packetSound').click(); $('packetSave').click()"); print("saved:", ev("JSON.stringify(saved)"))
-        ev("$('packetWhere').value = '144.800'; $('packetWhere').dispatchEvent(new Event('change'))"); time.sleep(1); show("moved to APRS"); print("  radio on:", ev("fakePort.units"))
+        ev("$('packetWhere').value = '144.800'; $('packetWhere').dispatchEvent(new Event('change'))"); time.sleep(3.5); show("moved to APRS"); print("  radio on:", ev("fakePort.units"))
         print("layout, page and panel too high, too wide:", ev("(a => [document.documentElement.scrollHeight - innerHeight, a.scrollHeight - a.clientHeight, a.scrollWidth - a.clientWidth].join())(document.querySelector('aside'))"))
-        ev("$('packetClear').click(); $('packetWhere').value = '131.725'; $('packetWhere').dispatchEvent(new Event('change'))"); time.sleep(1); ev("void (fakePort.wave = new Float32Array(38400 * 60))"); time.sleep(1); print("  radio on:", ev("[fakePort.units, fakePort.receiver, fakePort.rate].join()"))
+        ev("$('packetClear').click(); $('packetWhere').value = '131.725'; $('packetWhere').dispatchEvent(new Event('change'))"); time.sleep(3.5); ev("void (fakePort.wave = new Float32Array(38400 * 60))"); time.sleep(1); print("  radio on:", ev("[fakePort.units, fakePort.receiver, fakePort.rate].join()"))
         acars = "acarsSound(acarsMessage({ registration: '%s', label: '%s', block: '%s', text: '%s' }), fakePort.rate, { noise: .02 })"
         burst(acars % ("G-TEST", "5U", "1", "M01AXY0123WEATHER PLEASE")); show("from an aircraft"); burst(acars % ("G-TEST", "RA", "A", "GATE 12\\rTHEN 14")); show("from the ground")
         burst(acars % ("G-TEST", "5U", "1", "M02AXY0123WEATHER PLEASE")); show("the first again"); ev("packetLines[0].last = new Date(packetLines[0].last - 11 * 60000)"); burst(acars % ("G-TEST", "5U", "1", "M01AXY0123WEATHER PLEASE")); show("and much later")
-        burst(acars % ("G-TEST", "B9", "1", "M03AXY0123046EGLLA")); burst(acars % ("G-TEST", "1P", "1", "M04AXY0123120000,N 50.500,W  1.000,34008,281,")); show("in plain words"); ev("$('packetText').scrollTop = 1e6"); picture()
+        burst(acars % ("G-TEST", "B9", "1", "M03AXY0123046EGLLA")); burst(acars % ("G-TEST", "1P", "1", "M04AXY0123120000,N 50.500,W  1.000,34008,281,")); show("in plain words")
+        burst("acarsSound(acarsMessage({ label: 'H1', text: 'M05AXY0123#M1BREQPWI/A', more: true }), fakePort.rate, { noise: .02 })"); burst(acars % ("G-TEST", "H1", "2", "M05BXY0123#M1BN50.N51")); print("  in two parts:", ev("[...document.querySelectorAll('#packetText .plain')].slice(-2).map(e => e.textContent.replace(/[\\d:]{8}/, 'TIME')).join(' | ')"))
+        ev("$('packetText').scrollTop = 1e6"); picture()
         ev("$('packetSave').click(); saved.length = 0; download = blob => blob.text().then(t => saved.push(t)); $('packetSave').click()"); time.sleep(.3); print("  file:", ev("JSON.stringify(saved[0].replace(/^.*?  /gm, ''))"), "| hover:", ev("document.querySelector('#packetText li').title")); print("  about:", ev("$('packetAbout').textContent"))
         ev("$('soundMhz').value = '144.95'; tryListen()"); time.sleep(1.5); print("  by hand to 144.95:", ev("[$('soundMode').value, $('soundRaw').checked, packets.aircraft].join()"))
         ev("$('packetStart').click()"); time.sleep(.6); show("stopped"); ev("$('packetClear').click()"); show("cleared")
@@ -114,10 +116,24 @@ try:
         button = lambda name: print(f"  button, {name}:", ev("[$('readHere').hidden, $('readHere').textContent, $('readHere').disabled, $('packet').open, $('packetWhere').value, $('packetStatus').textContent, live.staying].join(' | ')"), flush=True)
         ev("$('packet').open = false; live.start(bandAround(13140000)); fakePort.signals = { 13140000: -80 }"); wait_for("live.phase === 'run' && heard?.units === 13140000", 15); button("on a voice channel")
         ev("fakePort.signals = { 13172500: -80 }"); wait_for("heard?.units === 13172500", 12); time.sleep(.5); button("on ACARS")
+        ev("fakePort.signals = { 13152500: -80 }"); wait_for("heard?.units === 13152500", 15); time.sleep(.3); button("the sweep heard 131.525, the list goes along")
+        ev("fakePort.signals = { 13140000: -80 }"); wait_for("heard?.units === 13140000", 15); time.sleep(.3); button("then a voice channel, the list goes along")
+        ev("$('packet').open = true"); time.sleep(.5); burst(acars % ("G-ANYF", "5U", "1", "M01AXY0123ON A CHANNEL NOT LISTED")); button("read along"); print("  read along:", ev("[live.staying, $('packetWhere').selectedOptions[0].textContent, $('packetText').innerText].join(' | ').replace(/\\n/g, ' / ')")); picture()
+        print("  what it says there, and on a named one:", ev("(() => { const was = heard, say = name => { heard = { ...was, stations: name ? [{ name }] : [] }; return alongText(was.units).slice(0, 80); }; const all = [say(''), say('Test Control')]; heard = was; return all.join(' | '); })()"))
+        ev("fakePort.signals = {}"); time.sleep(3.5); print("  and it sweeps on:", ev("[live.staying, live.current, $('packetStart').textContent].join()"))
+        ev("fakePort.signals = { 13140000: -80 }"); wait_for("heard?.now && heard.units === 13140000", 15); time.sleep(.3); ev("$('readHere').click()"); time.sleep(3); button("Read messages there"); ev("$('packetStart').click(); $('packetClear').click(); $('packet').open = false"); time.sleep(1)
+        ev("$('packetWhere').focus(); fakePort.signals = { 13172500: -80 }"); wait_for("heard?.units === 13172500", 15); time.sleep(.3); button("131.725 while choosing, the list stays"); ev("$('packetWhere').blur()")
         ev("$('readHere').click(); fakePort.signals = {}"); time.sleep(8); button("8 s later"); burst(acars % ("G-TEST", "5U", "1", "M01AXY0123WEATHER PLEASE")); print("  read:", ev("$('packetText').innerText.replace(/\\n/g, ' / ')")); ev("$('readHere').click()"); time.sleep(1); button("stopped")
-        ev("$('packetStart').click()"); time.sleep(1); ev("fakePort.program = 'screen'; fakePort.reset()"); wait_for("link.connected"); time.sleep(.5); show("EXIT on the radio")
+        # As after a refresh of the page: no spectrum yet. Choosing a channel starts it all, and the spectrum goes along.
+        around = lambda name: print(f"  spectrum, {name}:", ev("[live.on, live.staying, live.band && live.range(), live.phase, live.sweep?.noise, sound.on && soundMhz(sound.units), sound.byHand, sound.mode, $('packetStart').textContent, $('packetStatus').textContent, $('namesTitle').textContent].join(' | ')"), flush=True)
+        choose = lambda mhz: (ev(f"$('packetWhere').value = '{mhz}'; $('packetWhere').dispatchEvent(new Event('change'))"), time.sleep(3.5))
+        ev("live.halt(); link.sendApp(KSCOPE.stop()); live.band = null; live.show()"); time.sleep(.5); around("nothing on"); choose("131.825"); around("131.825 chosen"); picture(); choose("131.525"); around("131.525, same band"); choose("144.950"); around("144.950, other band"); choose("131.725"); around("131.725"); ev("packets.since -= 60000; packets.bursts = 0"); time.sleep(.5); around("a minute of nothing"); choose("round"); around("in turn, first")
+        hop = "packets.round.until = 0"; ev(hop); time.sleep(1.2); around("in turn, second"); ev("void (fakePort.wave = new Float32Array(38400 * 60))"); burst(acars % ("G-TURN", "5U", "1", "M07AXY0123IN TURN")); print("  read there:", ev("$('packetText').lastChild.innerText.replace(/\\n/g, ' / ')"), "| stays longer:", ev("packets.round.until - performance.now() > 9000"))
+        ev(hop); time.sleep(1.2); around("in turn, third"); ev(hop); time.sleep(1.2); around("in turn, first again"); ev("$('soundMhz').value = '131.55'; tryListen()"); time.sleep(1.5); around("by hand to 131.550"); print("  the round has ended:", ev("[packets.round, $('packetWhere').value].join()")); choose("131.725"); ev("fakePort.level = -103; packets.bursts = 0; packets.since -= 60000; packets.noise = -103"); time.sleep(.6); around("with a lot of noise"); ev("fakePort.level = -121; $('packetStart').click()"); time.sleep(1); around("stopped, sweeps there")
+        ev("live.halt(); link.sendApp(KSCOPE.stop()); live.show()"); time.sleep(.5); ev("$('soundMhz').value = '145.5'; $('soundListen').click()"); time.sleep(3.5); around("typed, with Listen")
+        ev("$('packetStart').click()"); time.sleep(3); ev("fakePort.program = 'screen'; fakePort.reset()"); wait_for("link.connected"); time.sleep(.5); show("EXIT on the radio")
         note = lambda name: print(f"new version, {name}:", ev("[$('newVersion').hidden, $('newVersion').textContent, document.querySelectorAll('#packetText li').length, packetLines.map(l => l.at instanceof Date && l.count).join('/')].join(' | ')"))
-        note("not looked yet"); ev("lookForVersion()"); time.sleep(.7); note("found"); picture(); ev("$('newVersion').click()"); time.sleep(1.5); wait_for("document.readyState === 'complete' && typeof startPackets === 'function'"); note("after a click")
+        note("not looked yet"); ev("lookForVersion()"); time.sleep(.7); note("found"); ev("$('newVersion').click()"); time.sleep(1.5); wait_for("document.readyState === 'complete' && typeof startPackets === 'function'"); note("after a click")
     if mode == "log":
         fake = (pathlib.Path(__file__).resolve().parents[1] / "fake-kscope.js").read_text(encoding="utf-8")
         call("Page.enable")
@@ -216,6 +232,15 @@ try:
         for floor, first in ((-125, 13525000), (-105, 13525000), (-125, 14550000)):
             ev(f"fakePort.program = 'screen'; fakePort.reset()"); wait_for("link.connected"); ev(f"live.offsets.clear(); fakePort.signals = {{ 1: 0 }}; fakePort.floor = {floor}; fakePort.program = 'kscope'"); wait_for("link.app", 12)
             ev(f"live.start(bandAround({first}))"); wait_for("live.phase === 'run'", 12); time.sleep(.5); print(f"  noise {floor}:", ev("[live.fixed === null ? 'A' : 'M', live.heardLine, live.opening, live.band.count, live.band.step, live.band.mode, live.width].join(' | ')")); snap(f"opens{floor}")
+        # The radio starts to read more while listening, so static holds a frequency: measured again, and on. A real weak signal is found again.
+        ev("fakePort.floor = -125; fakePort.signals = { 13525000: -80 }; live.fixed = null; live.margin = 5; live.start(bandAround(13525000))"); wait_for("live.current === 13525000 && live.phase === 'run'", 15); was = ev("live.offset")
+        ev("fakePort.more = 8; fakePort.signals = { 1: 0 }"); time.sleep(4); print("static holds it:", ev("live.current"), "offset", was); wait_for("live.current === null", 6); wait_for("live.phase === 'run'", 5); print("  measured again:", ev("live.offset")); time.sleep(3); print("  sweeps:", ev("live.current"))
+        ev("fakePort.signals = { 13525000: -114 }"); wait_for("live.current === 13525000", 8); time.sleep(14); print("  a weak steady signal, after 14 s:", ev("[live.current, live.offset].join(' ')")); ev("fakePort.more = 0; fakePort.signals = { 1: 0 }; live.offsets.clear()")
+        # AM or FM in the panel follows the band, but not what was chosen by hand for one frequency.
+        chosen = "[$('soundMode').value, JSON.parse(localStorage.getItem('uvk1-sound')).mode].join(' ')"
+        ev(f"$('soundMode').value = 'AM'; live.start(bandAround(14550000))"); print("AM, then the 2 m band:", ev(chosen + "+ ' ' + soundMode(14495000)"))
+        ev("live.start(bandAround(13182500))"); print("  then the airband:", ev(chosen + "+ ' ' + soundMode(13182500)"))
+        ev("live.halt(); sound.on = false; $('soundMode').value = 'WFM'; $('soundMhz').value = '145.5'; tryListen()"); wait_for("sound.on && !sound.moving", 12); print("  FM 25k by hand:", ev(chosen + "+ ' ' + sound.mode")); ev("$('soundMode').value = 'auto'; live.start(bandAround(14550000))"); wait_for("live.phase === 'run'", 12)
         # Each favourite has its own squelch for the live spectrum, and keeps the radio's.
         fav = lambda name: print(f"  {name}:", ev("[live.fixed === null ? `A ${live.margin}` : 'M', live.heardLine, $('bandStatus').textContent, [...document.querySelectorAll('#bandList small')].map(s => s.textContent.split(' · ').pop()).join(' / '), JSON.stringify(loadBands().map(b => [b.squelch, b.live]))].join(' | ')"), flush=True)
         play = lambda i: (ev(f"document.querySelectorAll('#bandList .play')[{i}].click()"), time.sleep(.3), wait_for("live.phase === 'run' && live.line !== null && !live.visiting", 15), time.sleep(.3))
@@ -227,6 +252,10 @@ try:
         ev("fakePort.program = 'screen'; fakePort.reset()"); wait_for("link.connected"); ev("fakePort.floor = -120; live.offsets.clear()")
         # From the radio's own spectrum to KScope, then EXIT: back to that spectrum. And from its main screen.
         call("Emulation.clearDeviceMetricsOverride")
+        # The Spectrum button: the live spectrum at once, or the radio's own if KScope isn't there.
+        ev("fakePort.radio = new FakeRadio({ tuned: { units: 13525000, bands: { F2: { step: 833, mode: 1 } } } }); fakePort.program = 'radio'; fakePort.reset()"); wait_for("link.connected && !tuner.busy", 12); time.sleep(.5)
+        ev("globalThis.opened = null; globalThis.fakeKeys = missing => ({ screen: link.frame.screen, main: async () => {}, spectrum: async () => 'the radio\\'s own', startApp: async () => { if (missing) throw Object.assign(new Error('none'), { missing }); fakePort.program = 'kscope'; while (!link.app) await sleep(50); } }); openSpectrum(fakeKeys(true)).then(t => { opened = t; })"); wait_for("opened", 5); print("Spectrum button without KScope:", ev("opened + ' ' + noKscope"))
+        ev("noKscope = false; opened = null; openSpectrum(fakeKeys(false)).then(t => { opened = t; }, e => { opened = e.message; })"); wait_for("opened", 12); print("  with it:", ev("[opened, live.range(), live.visiting, live.current].join(' | ')"))
         for name, radio in (("spectrum", "{ view: 'spectrum', step: 9, start: 14420000, countIndex: 0 }"), ("main screen", "{ tuned: { units: 13525000, bands: { F2: { step: 833, mode: 1 } } } }"), ("main screen it can't read", "{}")):
             ev(f"fakePort.radio = new FakeRadio({radio}); fakePort.program = 'radio'; fakePort.reset()"); wait_for("link.connected && !tuner.busy", 12); time.sleep(.5)
             ev("globalThis.opened = null; openSound({ screen: link.frame.screen, main: async () => {}, startApp: async () => { fakePort.program = 'kscope'; while (!link.app) await sleep(50); } }).then(t => { opened = t; }, e => { opened = e.message; })"); wait_for("opened", 12)
@@ -235,9 +264,16 @@ try:
                 print("  open, Hold button, squelch slider off:", ev("[live.open, live.staying, $('hold').textContent, $('liveSweep').textContent, $('soundSquelch').disabled].join(' | ')"))
                 click("$('hold')"); time.sleep(6); print("  Hold stays:", ev("[live.staying, live.current, $('hold').textContent].join(' | ')"))
                 ev("live.visit(13525000)"); time.sleep(4.3); print("  after 4.3 s:", ev("live.current")); wait_for("live.phase === 'run' && live.line !== null", 12); time.sleep(.5); print("  then it sweeps by itself:", ev("[live.staying, live.line, live.offset, sound.on, $('soundStatus').textContent].join(' | ')"))
-            ev("fakePort.radio = new FakeRadio({}); fakePort.closes = 'radio'"); print("  the button:", ev("$('status').textContent")); snap("leave"); ev("press(KEY.EXIT); release(KEY.EXIT)"); began = time.time(); wait_for("link.connected", 12); print(f"  the screen is back after {time.time() - began:.1f} s"); time.sleep(1); wait_for("!tuner.busy", 30); time.sleep(.3)
+            ev("fakePort.radio = new FakeRadio({ view: 'apps', apps: { 1: 'BroadcastFM', 2: 'KScope-PC' }, v8: true }); fakePort.closes = 'radio'"); print("  the button:", ev("$('status').textContent")); snap("leave"); ev("press(KEY.EXIT); release(KEY.EXIT)"); began = time.time(); wait_for("link.connected", 12); print(f"  the screen is back after {time.time() - began:.1f} s"); time.sleep(1); wait_for("!tuner.busy", 30); time.sleep(.3)
             print("  after EXIT:", ev("[$('quickStatus').textContent, whichScreen(link.frame.screen), JSON.stringify(bandBefore(link.frame.screen)), sessionStorage.getItem('uvk1-return')].join(' | ')"))
         ev("Object.defineProperty(live, 'opening', { get: () => false, set() {}, configurable: true }); 0")
+        # The panel on the radio's own screen: Start, and Listen on what is typed there. Not over the 2-pin cable.
+        ev("globalThis.realStart = QuickKeys.prototype.startApp; QuickKeys.prototype.startApp = async () => { fakePort.program = 'kscope'; while (!link.app) await sleep(50); }")
+        for id, wanted in (("liveSweep", "live.on"), ("soundListen", "sound.on && sound.byHand && !sound.moving")):
+            ev("fakePort.radio = new FakeRadio({ tuned: { units: 13525000, bands: { F2: { step: 833, mode: 1 } } } }); fakePort.program = 'radio'; fakePort.reset()"); wait_for("link.connected && !tuner.busy", 12); time.sleep(.6); ev("$('soundMhz').value = '145.6'")
+            print(f"panel on the main screen, {id}:", ev("[$('sound').offsetHeight > 100, $('liveSweep').textContent, $('liveSweep').disabled, $('soundListen').textContent, $('soundListen').disabled, $('soundStatus').textContent].join(' | ')")); snap("panel-main")
+            click(f"$('{id}')"); wait_for("link.app && !tuner.busy && " + wanted, 15); time.sleep(.6); print("  then:", ev("[live.range(), sound.on && soundMhz(sound.units), $('liveSweep').textContent, $('soundListen').textContent, $('soundStatus').textContent].join(' | ')"))
+        ev("QuickKeys.prototype.startApp = realStart; link.kind = 'cable'; updateButtons()"); print("  2-pin cable, KScope closed:", ev("(a => { const was = link.app; link.app = null; updateButtons(); const r = [$('liveSweep').disabled, $('soundListen').disabled].join(); link.app = was; link.kind = 'usb'; updateButtons(); return r; })()"))
         # A quiet radio: noise about -141 in a sweep, where KScope's own line can't go.
         ev("fakePort.closes = null; fakePort.program = 'kscope'; fakePort.floor = -124; fakePort.signals = { 1: 0 }; fakePort.reset()"); wait_for("link.app", 12); ev("live.offsets.clear(); live.margin = 5; live.start(bandAround(13525000))"); wait_for("live.phase === 'run'", 12); time.sleep(1.5)
         quiet = lambda name: print(f"  {name}:", ev("[live.current, live.line, live.heardLine, live.fixed, live.margin, $('soundSquelch').disabled, $('soundSquelch').value, $('soundSquelchText').textContent, $('quickStatus').textContent, fakePort.rule.line].join(' | ')"), flush=True)
@@ -247,6 +283,9 @@ try:
         click("quickButton('Auto / Manual')"); time.sleep(.3); quiet("manual")
         for name, js in (("1 dB up", "document.querySelectorAll('.control.squelch .nudge')[1]"), ("5 dB up", "document.querySelectorAll('.control.squelch .nudge')[3]"), ("1 dB down", "document.querySelectorAll('.control.squelch .nudge')[0]"), ("5 dB down", "document.querySelectorAll('.control.squelch .nudge')[2]"), ("5 dB down", "document.querySelectorAll('.control.squelch .nudge')[2]")): click(js); time.sleep(.3); quiet(name)
         time.sleep(6); quiet("lowest, 6 s later"); print("    still sweeping:", ev("[live.sweep.sweeps, live.doubts.size].join()"))
+        ev("globalThis.wns = [...document.querySelectorAll('.control.auto .nudge')][1]"); print("  W / N / S from manual:", end="")
+        for _ in range(5): click("wns"); time.sleep(.3); print(ev("[live.fixed, live.margin, live.squelchText()].join(' ')"), end=" / ")
+        print(); snap("sense"); ev("live.margin = 5; live.squelchMode()"); time.sleep(.3)
         ev("$('soundSquelch').value = -100; $('soundSquelch').dispatchEvent(new Event('input'))"); time.sleep(.8); quiet("slider to -100"); snap("quiet-manual")
         click("quickButton('Auto / Manual')"); time.sleep(.3); quiet("automatic"); ev("$('soundSquelch').value = -110; $('soundSquelch').dispatchEvent(new Event('input'))"); time.sleep(.3); quiet("slider from automatic"); click("quickButton('Auto / Manual')")
         ev("$('soundMhz').value = '135.25'; $('soundListen').click()"); time.sleep(.6); quiet("Listen"); click("document.querySelectorAll('.control.squelch .nudge')[3]"); time.sleep(.3); quiet("5 dB up there"); ev("setPanelSquelch(-130)")
@@ -276,7 +315,7 @@ try:
     if mode == "radio":
         fake = (pathlib.Path(__file__).resolve().parents[1] / "fake-kscope.js").read_text(encoding="utf-8")
         call("Page.enable")
-        call("Page.addScriptToEvaluateOnNewDocument", source=fake + """; globalThis.fakePort = new FakeKscopePort();
+        call("Page.addScriptToEvaluateOnNewDocument", source=fake + """; globalThis.fakePort = new FakeKscopePort(); fakePort.steady = true;
           Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [fakePort], requestPort: async () => fakePort } });""")
         call("Page.reload"); time.sleep(1)
         wait_for("document.readyState === 'complete' && typeof startSound === 'function' && link.connected")

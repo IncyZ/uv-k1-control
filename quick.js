@@ -287,10 +287,10 @@ class QuickKeys {
       let answer = null;
       for (let i = 0; i < 3 && !answer; i++) answer = await link.askPlace(place);
       if (!link.connected) throw new Error("The connection was lost before that was finished");
-      if (!answer) throw new Error(place ? "The radio stopped answering, so try again" : "This radio's firmware can't run apps, so it is probably the Service edition. The Fusion edition can, and works with the rest of this page too");
+      if (!answer) throw Object.assign(new Error(place ? "The radio stopped answering, so try again" : "This radio's firmware can't run apps, so it is probably the Service edition. The Fusion edition can, and works with the rest of this page too"), { missing: !place });
       if (answer.name.toLowerCase() === name.toLowerCase()) found = answer;
     }
-    if (!found) throw new Error(`${name} isn't on the radio yet. Install it with UV Studio`);
+    if (!found) throw Object.assign(new Error(`${name} isn't on the radio yet. Install it with UV Studio`), { missing: true });
     tuner.onStep(`starting ${name}`);
     await sleep(SETTLE_MS);
     await this.main();
@@ -353,6 +353,16 @@ class QuickKeys {
   async squelchMode() {
     if (whichScreen(this.screen) !== "spectrum") await this.tuner.openSpectrum();
     return this.setSquelchMode(!isAuto(this.screen));
+  }
+
+  // WEAK, NORM and STRG in turn. From manual it first goes back to automatic as it was.
+  async nextSense() {
+    await this.tuner.openSpectrum();
+    const { auto, sense } = spectrumSquelch(this.screen);
+    if (!auto) await this.setSquelchMode(true);
+    else if (!sense) throw new Error("The automatic squelch setting can't be read, so try again");
+    else await this.setSense(SENSES[(SENSES.indexOf(sense) + 1) % SENSES.length]);
+    return `Automatic squelch ${spectrumSquelch(this.screen).sense ?? ""}`.trim();
   }
 
   // Moves the spectrum's squelch line by next(), in dB, until that gives 0. In automatic the radio keeps the line a
@@ -589,7 +599,7 @@ class QuickKeys {
 // [name, the radio's own way, what it does, action]
 const QUICK_BUTTONS = [
   ["Main screen", "EXIT", "Leaves the menu, spectrum or FM radio, and stops a scan", q => q.main()],
-  ["Spectrum", "F 5", "Opens the spectrum around the main screen's frequency, with its step and automatic squelch. FM gets 12.5k bandwidth, airband 8.33k steps and AM", q => q.spectrum()],
+  ["Spectrum", "with sound", "Opens the spectrum around the main screen's frequency, with the sound on this computer. F and then 5 on the keypad opens the radio's own spectrum, with the sound on the radio. That also opens here if the radio doesn't have the KScope-PC app", q => openSpectrum(q)],
   ["Menu", "MENU", "Opens the radio's menu", q => q.menu()],
   ["Single VFO", "RxMode", "Shows and listens to one frequency", q => q.receiveMode("MAIN ONLY", "Single VFO")],
   ["Dual watch", "RxMode", "Listens to A and B in turn", q => q.receiveMode("DUAL RX RESPOND", "Dual watch")],

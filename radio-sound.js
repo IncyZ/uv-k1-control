@@ -4,7 +4,7 @@
 const SOUND_STORE = "uvk1-sound";  // what was chosen last
 const SQUELCH_OPEN = -130;         // the lowest place of the squelch: open all the time
 const SOUND_STOPPED_MS = 3000;     // no sound for this long isn't right
-const RETURN_STORE = "uvk1-return";  // where the radio was before KScope, kept through a refresh
+const RETURN_STORE = "uvk1-return";  // set while the page has KScope open, also through a refresh: then it goes to the main screen afterwards
 const VERSION_STORE = "uvk1-kscope";  // the version of the KScope that was started, such as "1.0.1x"
 const LEAVE_MS = 4000;             // for KScope to close
 const RETURN_MS = 15000;           // for the radio's screen to come back
@@ -37,13 +37,21 @@ const PLAYER = `registerProcessor("player", class extends AudioWorkletProcessor 
   }
 });`;
 
-const sound = { squelch: SQUELCH_OPEN, on: false, units: null, mode: null, gate: null, wav: null, context: null, node: null, volume: null, lastAt: 0, lost: 0, lossAt: 0, names: "", byHand: false };  // byHand: on the frequency in the panel, and not where the sweep stopped or was clicked
+const sound = { squelch: SQUELCH_OPEN, on: false, units: null, mode: null, gate: null, wav: null, context: null, node: null, volume: null, lastAt: 0, lost: 0, lossAt: 0, names: "", byHand: false, asked: 0, moving: false };  // byHand: on the frequency in the panel, and not where the sweep stopped or was clicked
 const soundTakers = new Set();  // functions that get all of the sound, 8000 samples a second: the Morse decoder
 let toMorse = null;             // the resampler for them
 
 const soundMhz = units => (units / 1e5).toFixed(5).replace(/0{1,2}$/, "");
 const inAirband = units => AIRBANDS.some(([from, to]) => units >= from && units < to);
 const soundMode = units => $("soundMode").value === "auto" ? (inAirband(units) ? "AM" : "FM") : $("soundMode").value;
+// The panel's AM or FM follows the live spectrum's band. Otherwise Listen would play an FM band as AM after an aircraft channel.
+function followMode({ first, count, step, mode }) {
+  const middle = first + count * Number(step) * 50;
+  if (packets || sound.moving || soundMode(middle) === mode) return;
+  $("soundMode").value = "auto";
+  if (soundMode(middle) !== mode) $("soundMode").value = mode;
+  rememberSound();
+}
 
 function saySound(text, problem = false) {
   if ($("soundStatus").textContent !== text) $("soundStatus").textContent = text;
@@ -67,13 +75,11 @@ function clearLevel() {
 
 function showSound() {
   const there = !!link.app;
-  document.body.classList.toggle("kscope", there);
-  $("sound").hidden = !there;
   quickButton("Computer sound").classList.toggle("on", there);
   $("soundListen").textContent = panelListens() ? "Stop" : "Listen";
   $("soundListen").classList.toggle("on", panelListens());
   $("soundRecord").disabled = !sound.on && !live.on && !sound.wav;
-  $("liveSweep").textContent = !live.on ? (live.band ? `Sweep ${live.range()} MHz` : "Sweep") : live.staying ? "Back to the sweep" : "Stop";
+  $("liveSweep").textContent = !there ? "Start" : !live.on ? (live.band ? `Sweep ${live.range()} MHz` : "Sweep") : live.staying ? "Back to the sweep" : "Stop";
   $("liveSweep").classList.toggle("on", live.on && !live.staying);
   $("soundRecord").classList.toggle("on", !!sound.wav);
   if (!sound.wav) $("soundRecord").textContent = "Record";
@@ -126,13 +132,20 @@ async function openPlayer() {
   await sound.context.resume();
 }
 
-// Listens to what is typed. While it is on already, it only moves there.
+// Listens to what is typed. While it is on already, it only moves there. The spectrum is started first if it isn't on; the Message decoder also takes it along.
 async function startSound() {
   if (!link.app) throw new Error("click Computer sound in the quick buttons first");
   const units = readMhz($("soundMhz").value);
   if (units === null) throw new Error("Type a frequency from 18 to 630 or 840 to 1300 MHz, such as 145.500");
   await openPlayer();
   if (!link.app) throw new Error("click Computer sound in the quick buttons first");
+  const asked = ++sound.asked;
+  if (!live.on || (packets && !live.shows(units))) {
+    sound.moving = true;
+    saySound("Starting…");
+    try { await live.showAround(units); } finally { if (asked === sound.asked) sound.moving = false; }
+    if (asked !== sound.asked || !link.app) return;  // something else was asked for meanwhile
+  }
   const mode = soundMode(units), raw = $("soundRaw").checked && MODES[mode][0] === 1;
   Object.assign(sound, { on: true, units, mode, lastAt: performance.now(), startedAt: performance.now(), lost: 0, byHand: true });
   $("soundMhz").value = soundMhz(units);
@@ -156,7 +169,23 @@ function stopSound(text = "", problem = false) {
 }
 
 // The Computer sound button. From the radio's spectrum it sweeps that band; from the main screen it plays the frequency there first.
-async function openSound(q) {
+// The Spectrum button. The live spectrum is much the better one: it draws the radio's readings, and not its small screen. The user chose it
+// for this button (2026-12-25). The radio's own is for radios without KScope.
+let noKscope = false;
+async function openSpectrum(q) {
+  if (link.kind !== "usb" || noKscope) return q.spectrum();
+  try {
+    return await openSound(q, true);
+  } catch (error) {
+    if (!error.missing) throw error;
+    noKscope = true;  // until Connect is clicked again
+    return q.spectrum();
+  }
+}
+$("connect").addEventListener("click", () => { noKscope = false; });
+
+// sweepNow: without playing the main screen's frequency first.
+async function openSound(q, sweepNow = false) {
   const before = bandBefore(q.screen);
   await q.main();
   const units = mainVfo(q.screen)?.units, middle = before && before.first + before.count * Number(before.step) * 50;
@@ -164,9 +193,9 @@ async function openSound(q) {
   const wanted = before ? (inAirband(middle) ? bandAround(middle) : before) : units && kscopeTunes(units) ? bandAround(units) : live.band;
   const version = await q.startApp("KScope-PC");
   sessionStorage.setItem(VERSION_STORE, version ?? "");
-  sessionStorage.setItem(RETURN_STORE, JSON.stringify(before));
+  sessionStorage.setItem(RETURN_STORE, "1");
   if (wanted) live.start(wanted);
-  if (before || !units || !kscopeTunes(units)) return "Computer sound is on. You hear signals when the sweep finds them";
+  if (sweepNow || before || !units || !kscopeTunes(units)) return "Computer sound is on. You hear signals when the sweep finds them";
   live.visit(units);
   return `${soundMhz(units)} MHz for ${VISIT_MS / 1000} seconds, then the spectrum. Hold stays on it`;
 }
@@ -178,7 +207,7 @@ async function leaveApp(next = null) {
   if (leaving || !link.app) return;
   leaving = true;
   afterApp = next;
-  if (sessionStorage.getItem(RETURN_STORE) === null) sessionStorage.setItem(RETURN_STORE, "null");
+  sessionStorage.setItem(RETURN_STORE, "1");
   sayQuick("Closing KScope…");
   for (let i = 0; link.app && performance.now() < until; i++) {
     if (i % 10 === 0) link.sendApp(KSCOPE.exit());
@@ -195,7 +224,7 @@ async function leaveApp(next = null) {
   }
 }
 
-// After KScope: back to the spectrum it was on before, or to its main screen.
+// After KScope: to the main screen. The radio itself goes to its list of apps.
 async function goBack() {
   const kept = sessionStorage.getItem(RETURN_STORE), next = afterApp;
   afterApp = null;
@@ -205,13 +234,23 @@ async function goBack() {
   if (!link.connected || link.app || tuner.busy) return;
   sessionStorage.removeItem(RETURN_STORE);
   if (next) return next();
-  const band = JSON.parse(kept), button = [...$("quick").children].find(b => b.textContent.startsWith("Computer sound"));
-  if (!band) return useQuick("Main screen", keys => keys.main(), button);
-  const { first, count, step, mode, listen } = band;
-  await useQuick("Back to the spectrum", keys => keys.band({ name: "Back to the spectrum", from: (first / 1e5).toFixed(5).replace(/(\.\d+?)0+$/, "$1"), count, step, mode, listen, squelch: { auto: true, sense: "NORM" } }), button);
+  await useQuick("Main screen", keys => keys.main(), quickButton("Computer sound"));
 }
 
-const tryListen = () => startSound().catch(error => saySound(error.message, true));
+// The panel's own Start, and Listen when KScope isn't running yet.
+const openFromPanel = button => useQuick("Computer sound", q => openSound(q, button.id === "soundListen"), button, (text, ok = true) => saySound(text, !ok));
+async function listenFromPanel() {
+  if (!link.app && link.connected && readMhz($("soundMhz").value) !== null) {
+    if (tuner.busy) return;
+    const mhz = $("soundMhz").value;
+    await openPlayer();
+    await openFromPanel($("soundListen"));
+    if (!link.app) return;  // the panel says why
+    $("soundMhz").value = mhz;
+  }
+  await startSound();
+}
+const tryListen = () => listenFromPanel().catch(error => saySound(error.message, true));
 
 function saveRecording() {
   const { wav } = sound;
@@ -254,7 +293,7 @@ let appWas = false;
 link.onApp = () => {
   const app = link.app;
   if (!app) {
-    if (appWas) { sessionStorage.removeItem(VERSION_STORE); stopSound("KScope was closed on the radio"); goBack(); }
+    if (appWas) { sessionStorage.removeItem(VERSION_STORE); stopSound(); goBack(); }
   } else if (!appWas) {
     $("sound").open = true;
     saySound("");
@@ -302,6 +341,7 @@ $("soundTune").addEventListener("submit", event => {
 });
 $("liveSweep").addEventListener("click", event => {
   event.currentTarget.blur();
+  if (!link.app) return openFromPanel($("liveSweep"));
   if (live.on && !live.staying) return stopSound();
   runLive(() => live.back()).then(({ ok, text }) => { if (!ok) saySound(text, true); });
 });

@@ -33,10 +33,13 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 .control small { margin: 0 2px 0 0; }
 .nudge { min-width: 44px; height: 40px; padding: 0 6px; background: #262a32; border: 1px solid #353b46; border-radius: 10px; color: #38b6ff; font-size: 22px; font-weight: 600; line-height: 1; }
 .nudge:only-of-type { min-width: 94px; font-size: 15px; }
+.auto .nudge { min-width: 94px; font-size: 15px; }
 .nudge.down { background: var(--blue); color: #fff; }
 #controls.beside { display: block; margin: 0; }
 .beside .control { position: absolute; transform: translateY(-50%); }
 .beside .control small { display: none; }
+.beside .auto { flex-direction: column; gap: 4px; }
+.beside .auto .nudge { height: var(--pair); }
 .beside .auto button, .beside .squelch button { color: #e8c02e; }
 .beside .squelch { flex-wrap: wrap; row-gap: 3px; justify-content: center; width: 94px; }
 .beside .squelch small { display: block; order: 1; flex-basis: 100%; margin: 0; font-size: 11px; white-space: nowrap; }
@@ -46,7 +49,7 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 .tight .control { gap: 3px; }
 .tight .squelch { width: 65px; }
 .tight .nudge { min-width: 31px; height: var(--low); padding: 0; font-size: 19px; }
-.tight .nudge:only-of-type { min-width: 65px; font-size: 14px; }
+.tight .nudge:only-of-type, .tight .auto .nudge { min-width: 65px; font-size: 14px; }
 #lists { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 #log { padding: 16px 19px; background: #14171c; border-radius: 10px; }
 #logHead, #logButtons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -240,7 +243,7 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #soundNames small { margin: 0; }
 #liveSweep { width: 100%; margin-top: 10px; }
 #liveSweep.on { background: #15803d; }
-.kscope #sound { margin-bottom: 12px; border-bottom: 1px solid #262a32; padding-bottom: 12px; }
+#sound { margin-bottom: 12px; border-bottom: 1px solid #262a32; padding-bottom: 12px; }
 #morse, #packet { margin-top: 12px; border-top: 1px solid #262a32; padding-top: 12px; }
 #morse summary, #packet summary { font-size: 13px; font-weight: 700; cursor: pointer; }
 #morseTop, #morseButtons, #packetTop, #packetButtons { display: flex; gap: 8px; margin: 10px 0; }

@@ -34,7 +34,7 @@ function addSignalMeter({ runs, shapes }, receiving, now = performance.now()) {
   const status = runs.find(run => run.y < 8 && run.x <= 3), text = status?.text.trim() ?? "";
   if (meterFits(runs)) {
     // The S number keeps its place when there is nothing to show, so that the bars don't change width with every signal.
-    const dbm = text.match(/^M (-?\d+)\//)?.[1];
+    const dbm = text.match(/^(?:M|A:\w+) (-?\d+)(?:\/|$)/)?.[1];
     const { text: level, bars } = receiving && dbm !== undefined && now - receivingSince >= FRESH_MS ? strengthOf(Number(dbm)) : { text: "S–", bars: 0 };
     runs.push({ text: level, x: SIGNAL.left, y: 1.5, width: SIGNAL.text - 1, cap: 5, weight: 600, align: "left", shrink: true });
     shapes.push(...meterBars(SIGNAL.left + SIGNAL.text, SIGNAL.right, SIGNAL.y, bars));

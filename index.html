@@ -7,7 +7,7 @@
   <meta name="description" content="Control a Quansheng UV-K1 radio from your browser, for listening">
   <meta http-equiv="Content-Security-Policy" content="connect-src 'none'">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261225142821">
+  <link rel="stylesheet" href="style.css?v=20261226003934">
 </head>
 <body>
   <header>
@@ -140,6 +140,34 @@
         <button id="quickDetails" hidden>Save details</button>
       </div>
       <div>
+        <details id="sound" open>
+          <summary title="You hear the radio on the computer, through the same USB-C cable">Computer sound over USB-C</summary>
+          <div id="soundPanel">
+            <button id="liveSweep" class="primary">Start</button>
+            <form id="soundTune">
+              <button type="button" id="soundDown" title="One step down">−</button>
+              <input id="soundMhz" inputmode="decimal" autocomplete="off" value="145.500" aria-label="Frequency in MHz">
+              <button type="button" id="soundUp" title="One step up">+</button>
+              <button id="soundListen" class="primary">Listen</button>
+            </form>
+            <div id="soundRow">
+              <select id="soundMode" aria-label="How to listen">
+                <option value="auto" title="AM on the aircraft bands, FM on the others">Auto</option>
+                <option value="FM">FM 12.5k</option>
+                <option value="WFM">FM 25k</option>
+                <option value="AM">AM</option>
+                <option value="USB">USB</option>
+              </select>
+              <label title="Sound from before the radio's own filter. Harsher to listen to, but better for decoding data. FM only"><input type="checkbox" id="soundRaw"> Raw</label>
+              <button id="soundRecord" title="Records what gets through the squelch, and saves it as a WAV file">Record</button>
+            </div>
+            <label class="slide">Volume <input type="range" id="soundVolume" min="0" max="100" value="60"></label>
+            <label class="slide">Squelch <input type="range" id="soundSquelch" min="-130" max="-40" value="-130"><span id="soundSquelchText">Off</span></label>
+            <div class="slide">Signal <meter id="soundLevel" min="-130" max="-40" value="-130" aria-label="Signal"></meter><span id="soundLevelText"></span></div>
+          </div>
+          <p id="soundStatus" role="status"></p>
+          <ul id="soundNames" aria-label="Who uses this frequency"></ul>
+        </details>
         <section id="fm" aria-label="FM radio">
           <details id="fmOpen"><summary title="The ordinary broadcast stations, such as music and news. Click to open or close">FM radio<span id="fmState"></span></summary></details>
           <div id="fmBody">
@@ -170,34 +198,6 @@
           <ul id="fmList"></ul>
           </div>
         </section>
-        <details id="sound" open hidden>
-          <summary title="You hear the radio on the computer, through the same USB-C cable">Computer sound over USB-C</summary>
-          <div id="soundPanel">
-            <button id="liveSweep" class="primary">Sweep</button>
-            <form id="soundTune">
-              <button type="button" id="soundDown" title="One step down">−</button>
-              <input id="soundMhz" inputmode="decimal" autocomplete="off" value="145.500" aria-label="Frequency in MHz">
-              <button type="button" id="soundUp" title="One step up">+</button>
-              <button id="soundListen" class="primary">Listen</button>
-            </form>
-            <div id="soundRow">
-              <select id="soundMode" aria-label="How to listen">
-                <option value="auto" title="AM on the aircraft bands, FM on the others">Auto</option>
-                <option value="FM">FM 12.5k</option>
-                <option value="WFM">FM 25k</option>
-                <option value="AM">AM</option>
-                <option value="USB">USB</option>
-              </select>
-              <label title="Sound from before the radio's own filter. Harsher to listen to, but better for decoding data. FM only"><input type="checkbox" id="soundRaw"> Raw</label>
-              <button id="soundRecord" title="Records what gets through the squelch, and saves it as a WAV file">Record</button>
-            </div>
-            <label class="slide">Volume <input type="range" id="soundVolume" min="0" max="100" value="60"></label>
-            <label class="slide">Squelch <input type="range" id="soundSquelch" min="-130" max="-40" value="-130"><span id="soundSquelchText">Off</span></label>
-            <div class="slide">Signal <meter id="soundLevel" min="-130" max="-40" value="-130" aria-label="Signal"></meter><span id="soundLevelText"></span></div>
-          </div>
-          <p id="soundStatus" role="status"></p>
-          <ul id="soundNames" aria-label="Who uses this frequency"></ul>
-        </details>
         <details id="morse">
           <summary title="Morse code is letters sent as short and long beeps. This listens to the beeps and writes the letters">Morse decoder</summary>
           <div id="morseTop">
@@ -230,6 +230,7 @@
           <div id="packetTop">
             <select id="packetWhere" aria-label="Where to listen for messages">
               <optgroup label="Aircraft (ACARS)">
+                <option value="round">131.725, 131.825 and 131.525 in turn</option>
                 <option value="131.725">131.725 · aircraft, main channel</option>
                 <option value="131.525">131.525 · aircraft</option>
                 <option value="131.825">131.825 · aircraft</option>
@@ -259,44 +260,44 @@
       </div>
     </aside>
   </main>
-  <script src="version.js?v=20261225142821"></script>
-  <script src="protocol.js?v=20261225142821"></script>
-  <script src="kscope.js?v=20261225142821"></script>
-  <script src="link.js?v=20261225142821"></script>
-  <script src="fonts.js?v=20261225142821"></script>
-  <script src="text.js?v=20261225142821"></script>
-  <script src="spectrum.js?v=20261225142821"></script>
-  <script src="signal.js?v=20261225142821"></script>
-  <script src="menu.js?v=20261225142821"></script>
-  <script src="paint.js?v=20261225142821"></script>
-  <script src="screen.js?v=20261225142821"></script>
-  <script src="tune.js?v=20261225142821"></script>
-  <script src="strength.js?v=20261225142821"></script>
-  <script src="app.js?v=20261225142821"></script>
-  <script src="buttons.js?v=20261225142821"></script>
-  <script src="quick.js?v=20261225142821"></script>
-  <script src="bands.js?v=20261225142821"></script>
-  <script src="move.js?v=20261225142821"></script>
-  <script src="fm-stations.js?v=20261225142821"></script>
-  <script src="fm.js?v=20261225142821"></script>
-  <script src="stations.js?v=20261225142821"></script>
-  <script src="uk-plan.js?v=20261225142821"></script>
-  <script src="my-stations.js?v=20261225142821"></script>
-  <script src="names.js?v=20261225142821"></script>
-  <script src="hold.js?v=20261225142821"></script>
-  <script src="lockout.js?v=20261225142821"></script>
-  <script src="morse.js?v=20261225142821"></script>
-  <script src="scope.js?v=20261225142821"></script>
-  <script src="live-keys.js?v=20261225142821"></script>
-  <script src="radio-sound.js?v=20261225142821"></script>
-  <script src="morse-panel.js?v=20261225142821"></script>
-  <script src="packet.js?v=20261225142821"></script>
-  <script src="acars.js?v=20261225142821"></script>
-  <script src="acars-words.js?v=20261225142821"></script>
-  <script src="packet-panel.js?v=20261225142821"></script>
-  <script src="log.js?v=20261225142821"></script>
-  <script src="settings.js?v=20261225142821"></script>
-  <script src="start.js?v=20261225142821"></script>
-  <script src="new-version.js?v=20261225142821"></script>
+  <script src="version.js?v=20261226003934"></script>
+  <script src="protocol.js?v=20261226003934"></script>
+  <script src="kscope.js?v=20261226003934"></script>
+  <script src="link.js?v=20261226003934"></script>
+  <script src="fonts.js?v=20261226003934"></script>
+  <script src="text.js?v=20261226003934"></script>
+  <script src="spectrum.js?v=20261226003934"></script>
+  <script src="signal.js?v=20261226003934"></script>
+  <script src="menu.js?v=20261226003934"></script>
+  <script src="paint.js?v=20261226003934"></script>
+  <script src="screen.js?v=20261226003934"></script>
+  <script src="tune.js?v=20261226003934"></script>
+  <script src="strength.js?v=20261226003934"></script>
+  <script src="app.js?v=20261226003934"></script>
+  <script src="buttons.js?v=20261226003934"></script>
+  <script src="quick.js?v=20261226003934"></script>
+  <script src="bands.js?v=20261226003934"></script>
+  <script src="move.js?v=20261226003934"></script>
+  <script src="fm-stations.js?v=20261226003934"></script>
+  <script src="fm.js?v=20261226003934"></script>
+  <script src="stations.js?v=20261226003934"></script>
+  <script src="uk-plan.js?v=20261226003934"></script>
+  <script src="my-stations.js?v=20261226003934"></script>
+  <script src="names.js?v=20261226003934"></script>
+  <script src="hold.js?v=20261226003934"></script>
+  <script src="lockout.js?v=20261226003934"></script>
+  <script src="morse.js?v=20261226003934"></script>
+  <script src="scope.js?v=20261226003934"></script>
+  <script src="live-keys.js?v=20261226003934"></script>
+  <script src="radio-sound.js?v=20261226003934"></script>
+  <script src="morse-panel.js?v=20261226003934"></script>
+  <script src="packet.js?v=20261226003934"></script>
+  <script src="acars.js?v=20261226003934"></script>
+  <script src="acars-words.js?v=20261226003934"></script>
+  <script src="packet-panel.js?v=20261226003934"></script>
+  <script src="log.js?v=20261226003934"></script>
+  <script src="settings.js?v=20261226003934"></script>
+  <script src="start.js?v=20261226003934"></script>
+  <script src="new-version.js?v=20261226003934"></script>
 </body>
 </html>

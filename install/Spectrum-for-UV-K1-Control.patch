@@ -1,0 +1,401 @@
+diff -ru a/build.sh b/build.sh
+--- a/build.sh	2026-12-25 22:05:01.392907800 +0000
++++ b/build.sh	2026-12-25 22:05:01.437286000 +0000
+@@ -5,10 +5,10 @@
+ 
+ APP="$(basename "$PWD")"
+ APP_NAME="Spectrum"
+-APP_VER="1.0"
++APP_VER="1.0+2"                      # x: changed for UV-K1 Control
+ APP_API_MIN=5
+ APP_VMA=${APP_VMA:-0x20000280}
+-LEAF_WIN_SIZE=0x630                 # 1584 B: root <= 2512 B (4096 - window)
++LEAF_WIN_SIZE=0x680                 # 1664 B: root <= 2432 B (4096 - window)
+ NLEAF=7
+ LEAF_NAMES="curve text keys still aux life runtime"   # compile-app.sh's report, leaf order
+ 
+diff -ru a/leaf0.c b/leaf0.c
+--- a/leaf0.c	2026-12-25 22:05:01.478772300 +0000
++++ b/leaf0.c	2026-12-25 22:05:01.526224700 +0000
+@@ -10,14 +10,6 @@
+     *p |= (uint8_t)(1u << (y & 7u));
+ }
+ 
+-static uint8_t isqrt16(uint16_t n)
+-{
+-    if (!n) return 0u;
+-    uint16_t x = n, y = (uint16_t)((x + 1u) >> 1);
+-    while (y < x) { x = y; y = (uint16_t)((x + n / x) >> 1); }
+-    return (uint8_t)x;
+-}
+-
+ static uint8_t rssi_y(spectrum_state_t *s, uint16_t rssi)
+ {
+     const int32_t lo = s->settings.db_min * 2;
+@@ -26,8 +18,7 @@
+     const int32_t db = sp_clamp(sp_rssi_dbm(rssi) * 2, lo, hi);
+     if (range <= 0) return SP_DRAW_BOTTOM;
+     const uint8_t linear = (uint8_t)(((db - lo) * (SP_DRAW_BOTTOM - SP_DRAW_TOP) + range / 2) / range);
+-    const uint8_t compressed = isqrt16((uint16_t)linear * (SP_DRAW_BOTTOM - SP_DRAW_TOP));
+-    return (uint8_t)(SP_DRAW_BOTTOM - ((uint16_t)linear + compressed) / 2u);
++    return (uint8_t)(SP_DRAW_BOTTOM - linear);   /* 1.0x: in proportion, where 1.0 enlarged the lowest levels */
+ }
+ 
+ static uint16_t sample(spectrum_state_t *s, uint8_t bars, uint16_t pos)
+@@ -59,17 +50,7 @@
+         const uint16_t r = sample(s, bars, (uint16_t)x * step);
+         top[x] = r == SP_RSSI_INVALID ? SKIP : rssi_y(s, r);
+     }
+-    if (!s->settings.manual) {
+-        uint8_t prev = top[0];
+-        for (uint8_t x = 1u; x < 127u; x++) {
+-            const uint8_t cur = top[x], next = top[x + 1u];
+-            if (cur == SKIP) { prev = cur; continue; }
+-            uint16_t sum = cur; uint8_t n = 1u;
+-            if (prev != SKIP) { sum += prev; n++; }
+-            if (next != SKIP) { sum += next; n++; }
+-            prev = cur; top[x] = (uint8_t)((sum + n / 2u) / n);
+-        }
+-    }
++    /* 1.0x: no smoothing in automatic, which made a narrow signal three times lower. */
+ }
+ 
+ static void crest(const uint8_t *a, uint8_t x, uint8_t *top, uint8_t *bottom)
+diff -ru a/leaf1.c b/leaf1.c
+--- a/leaf1.c	2026-12-25 22:05:01.569431600 +0000
++++ b/leaf1.c	2026-12-25 22:05:01.639144600 +0000
+@@ -92,7 +92,9 @@
+         s->A->asset_read((uint16_t)(T_AUTO + s->settings.sensitivity * T_AUTO_STRIDE),
+                          p, T_AUTO_STRIDE);
+         p += T_AUTO_CHARS;
+-        *p++ = ' '; *p++ = s->scan_forward ? '>' : '<';
++        *p++ = ' ';
++        if (s->listening) p = s->A->append_i32(p, sp_rssi_dbm(s->scan.rssi));   /* 1.1x: for UV-K1 Control's meter */
++        else *p++ = s->scan_forward ? '>' : '<';
+     }
+     *p = '\0';
+     s->A->print_tiny(buf, 0u, 1u, true, true);
+diff -ru a/leaf2.c b/leaf2.c
+--- a/leaf2.c	2026-12-25 22:05:01.681251700 +0000
++++ b/leaf2.c	2026-12-25 22:05:01.720669700 +0000
+@@ -65,8 +65,8 @@
+     s->settings.step_index = 12u; s->settings.step_count = 1u;
+     s->settings.listen_bw = 0u; s->settings.modulation = s->radio.modulation;
+     s->settings.manual = 0u; s->settings.sensitivity = SP_AUTO_NORMAL;
+-    s->settings.trigger = SP_RSSI_INVALID; s->settings.db_min = -128;
+-    s->settings.db_max = -97; s->monitor = false; s->lock_agc = false;
++    s->settings.trigger = SP_RSSI_INVALID; s->settings.db_min = SP_DB_MIN_START;
++    s->settings.db_max = SP_DB_MAX_START; s->monitor = false; s->lock_agc = false;
+     s->auto_floor = SP_RSSI_INVALID; s->scan_from_left = true;
+     s->rssi_smooth = 0u; s->manual_db_sweeps = 0u;
+     s->listen_low = 0u; s->listen_prev = SP_RSSI_INVALID;
+@@ -99,7 +99,7 @@
+         if (!s->settings.manual) {
+             s->settings.trigger = SP_RSSI_INVALID; s->auto_floor = SP_RSSI_INVALID;
+         }
+-        s->settings.db_min = -128; s->settings.db_max = -97;
++        s->settings.db_min = SP_DB_MIN_START; s->settings.db_max = SP_DB_MAX_START;
+         s->rssi_smooth = 0u; s->manual_db_sweeps = 0u;
+         sp_memzero(s->rssi_history, sizeof(s->rssi_history)); reset_blacklist(s); sp_relaunch();
+     } else if (key == APP_KEY_6) {
+diff -ru a/leaf3.c b/leaf3.c
+--- a/leaf3.c	2026-12-25 22:05:01.763490300 +0000
++++ b/leaf3.c	2026-12-25 22:05:01.805057400 +0000
+@@ -31,7 +31,7 @@
+ 
+ void sp_still_tick(spectrum_state_t *s)
+ {
+-    sp_measure();
++    sp_measure(0u);
+     s->peak.rssi = s->scan.rssi;
+     s->rssi_smooth = s->rssi_smooth
+         ? (uint16_t)((s->rssi_smooth * 3u + s->scan.rssi) >> 2) : s->scan.rssi;
+diff -ru a/leaf4.c b/leaf4.c
+--- a/leaf4.c	2026-12-25 22:05:01.847837200 +0000
++++ b/leaf4.c	2026-12-25 22:05:01.890478300 +0000
+@@ -71,7 +71,7 @@
+         if (!s->settings.manual) {
+             s->settings.trigger = SP_RSSI_INVALID; s->auto_floor = SP_RSSI_INVALID;
+         }
+-        s->settings.db_min = -128; s->settings.db_max = -97;
++        s->settings.db_min = SP_DB_MIN_START; s->settings.db_max = SP_DB_MAX_START;
+         s->rssi_smooth = 0u; s->manual_db_sweeps = 0u;
+         sp_memzero(s->rssi_history, sizeof(s->rssi_history));
+         sp_memzero(s->blacklist, sizeof(s->blacklist)); s->blacklist_pos = 0u;
+diff -ru a/leaf5.c b/leaf5.c
+--- a/leaf5.c	2026-12-25 22:05:01.933357800 +0000
++++ b/leaf5.c	2026-12-25 22:05:01.976641000 +0000
+@@ -98,7 +98,7 @@
+     /* APP_RunSpectrum: the dB window restarts at RearmRuntimeState's (the
+      * saved dbMax is not used, as in the resident analyser); the sweep is
+      * centred on the VFO, or starts the scan range. */
+-    s->settings.db_min = -128; s->settings.db_max = -97;
++    s->settings.db_min = SP_DB_MIN_START; s->settings.db_max = SP_DB_MAX_START;
+     const uint32_t rx = a->rx_freq();
+     s->initial_f = rx;
+     s->current_f = s->radio.scan_start ? s->radio.scan_start
+diff -ru a/leaf6.c b/leaf6.c
+--- a/leaf6.c	2026-12-25 22:05:02.017322700 +0000
++++ b/leaf6.c	2026-12-25 22:05:02.059357900 +0000
+@@ -8,12 +8,13 @@
+ #define REG_43 0x43u
+ #define CSS_TAIL (1u << 10)
+ #define AF_DAC_ENABLE (1u << 9)
+-#define LISTEN_OPEN_HYST 4u
+-#define LISTEN_CLOSE_HYST 4u
++#define LISTEN_OPEN_HYST 2u                  /* 1.0x: was 4 */
++#define LISTEN_CLOSE_HYST 2u                 /* 1.0x: was 4: noise sits near the line now */
+ #define LISTEN_DROP 20u
+ #define LISTEN_LOW_COUNT 4u
++#define SURE_WITHOUT 12u        /* 1.1x: 6 dB over the line is a signal whatever the squelch says */
+ 
+-static const uint8_t auto_margin[] = { 24u, 16u, 10u };
++static const uint8_t auto_margin[] = { 20u, 12u, 11u };   /* 1.0x: over the usual noise. Were 24, 16, 10 over the lowest reading, which jumps about */
+ /* REG_43 while measuring, per scan step: the low byte of the resident
+  * analyser's scanStepBWRegValues[], which its uint8_t GetBWRegValueForScan()
+  * keeps; the same table is in app_radio_ctl (APP_RADIO_SPECTRUM_RX). */
+@@ -33,10 +34,35 @@
+ {
+     s->scan.rssi = 0u; s->scan.rssi_max = 0u; s->scan.rssi_min = SP_RSSI_INVALID;
+     s->scan.i_peak = 0u; s->scan.f_peak = 0u;
++    s->scan.sum = 0u; s->scan.summed = 0u;
++}
++
++/* 1.0x: the receiver reads more once it has settled than in a sweep, and by how much changes with band and
++ * filter. Measured before each sweep on a quiet step, with the sound off: as the sweep reads it, then as
++ * sp_runtime_listen() does. Without this the static alone could keep a channel open. */
++static void learn_settling(spectrum_state_t *s, bool anew)
++{
++    uint16_t swept = 0u, settled = 0u;
++    if (anew) { s->settle_known = 0u; s->quiet_f = sp_start(); }
++    sp_set_freq(s->quiet_f);
++    s->A->delay_ms(sp_settle_ms());
++    (void)s->A->radio_ctl(APP_RADIO_RSSI_SAMPLE, 0u, &swept);
++    s->A->bk_write(REG_43, listen_bw[s->settings.listen_bw]);
++    s->A->delay_ms(20u);
++    s->A->bk_write(REG_43, scan_bw[s->settings.step_index]);
++    (void)s->A->radio_ctl(APP_RADIO_RSSI_SAMPLE, 0u, &settled);
++    const int32_t more = sp_clamp((int32_t)(settled & 0x01FFu) - (int32_t)(swept & 0x01FFu), 0, 120);
++    if (s->settle_known < 2u) {
++        s->settle_known++;
++        s->settle_add = (uint16_t)more;
++        reset_peak(s);
++        if (!s->settings.manual) { s->settings.trigger = SP_RSSI_INVALID; s->auto_floor = SP_RSSI_INVALID; }
++    } else s->settle_add = (uint16_t)(s->settle_add + (more - s->settle_add) / 4);
+ }
+ 
+ void sp_runtime_restart(spectrum_state_t *s)
+ {
++    const bool anew = s->rearm_scan;
+     reset_scan(s);
+     s->scan.step = sp_step(); s->scan.count = sp_steps();
+     bool left = s->scan_from_left;
+@@ -60,6 +86,7 @@
+         sp_memzero(s->peak_age, sizeof(s->peak_age));
+         s->rearm_scan = false; sp_text_changed();
+     }
++    learn_settling(s, anew);
+     s->new_scan = false;
+ }
+ 
+@@ -84,17 +111,19 @@
+ 
+ static void auto_trigger(spectrum_state_t *s)
+ {
+-    if (s->settings.manual || s->scan.rssi_min == SP_RSSI_INVALID) return;
++    if (s->settings.manual || !s->scan.summed) return;
++    const uint16_t usual = (uint16_t)(s->scan.sum / s->scan.summed);
+     if (s->auto_floor == SP_RSSI_INVALID || s->settings.trigger == SP_RSSI_INVALID)
+-        s->auto_floor = s->scan.rssi_min;
++        s->auto_floor = usual;
+     else
+-        s->auto_floor = (uint16_t)((3u * s->auto_floor + s->scan.rssi_min + 2u) >> 2);
++        s->auto_floor = usual > s->auto_floor ? usual   /* 1.1x: up at once, down slowly: the line is never in the noise */
++                      : (uint16_t)((3u * s->auto_floor + usual) >> 2);
+     const uint16_t target = (uint16_t)(s->auto_floor + auto_margin[s->settings.sensitivity]);
+-    if (s->settings.trigger == SP_RSSI_INVALID) s->settings.trigger = target;
++    if (s->settings.trigger == SP_RSSI_INVALID || s->settings.trigger < target) s->settings.trigger = target;
+     else {
+         const int32_t diff = (int32_t)target - s->settings.trigger;
+         const uint16_t ad = (uint16_t)(diff < 0 ? -diff : diff);
+-        if (ad > 4u) s->settings.trigger = (uint16_t)(s->settings.trigger +
++        if (ad > 2u) s->settings.trigger = (uint16_t)(s->settings.trigger +
+             (diff < 0 ? -(ad > 12u ? 4 : ad > 6u ? 2 : 1) :
+                          (ad > 12u ? 4 : ad > 6u ? 2 : 1)));
+     }
+@@ -112,10 +141,13 @@
+     if (!s->peak.f || s->peak.age >= 1024u || s->peak.rssi < s->scan.rssi_max) {
+         s->peak.age = 0u; s->peak.rssi = s->scan.rssi_max;
+         s->peak.f = s->scan.f_peak; s->peak.i = s->scan.i_peak;
+-        auto_trigger(s); sp_text_changed();
++        sp_text_changed();
+     }
+-    if (!opens(s)) return false;
++    auto_trigger(s);
++    if (s->settle_known < 2u || !opens(s)) return false;   /* 1.0x: one sweep to learn the noise first */
+     sp_toggle_rx(true);
++    s->rssi_smooth = 0u;
++    s->listen_low = LISTEN_LOW_COUNT - 1u;   /* 1.0x: if the settled receiver finds only noise there, it sweeps on at once */
+     s->scan.i = s->peak.i; s->scan.f = s->peak.f; s->scan.rssi = s->peak.rssi;
+     sp_set_freq(s->peak.f);
+     return true;
+@@ -126,12 +158,19 @@
+     if (s->scan.count < SP_WIDTH)
+         sp_memzero(&s->rssi_history[s->scan.count],
+                    (SP_WIDTH - s->scan.count) * sizeof(s->rssi_history[0]));
++    /* 1.0x: a wide, calm scale. 1.0 fitted it to the sweep, down to 10 dB, so that plain noise filled the graph. */
++    if (s->scan.rssi_min != SP_RSSI_INVALID) {
++        const int32_t lo = sp_rssi_dbm(s->scan.rssi_min) - SP_DB_BELOW, moved = lo - s->settings.db_min;
++        if (moved > 3 || moved < -3) s->settings.db_min = (int16_t)lo;
++    }
+     if (s->manual_db_sweeps) {
+         if (!--s->manual_db_sweeps) s->redraw_status = true;
+     }
+-    else if (!s->settings.manual)
+-        s->settings.db_max = (int16_t)sp_clamp(sp_rssi_dbm(s->scan.rssi_max) + 5,
+-                                               s->settings.db_min + 10, 10);
++    else if (!s->settings.manual) {
++        const int32_t hi = sp_clamp(sp_rssi_dbm(s->scan.rssi_max) + 5, s->settings.db_min + SP_DB_SPAN, 10);
++        s->settings.db_max = (int16_t)(hi < s->settings.db_max - 4 ? s->settings.db_max - 4 : hi);
++    }
++    if (s->settings.db_max < s->settings.db_min + 10) s->settings.db_max = (int16_t)(s->settings.db_min + 10);
+     s->scan_from_left = !s->scan_from_left; s->new_scan = true;
+ }
+ 
+@@ -157,11 +196,14 @@
+ void sp_runtime_listen(spectrum_state_t *s)
+ {
+     if (css_tail(s)) { stop(s); return; }
++    /* 1.1x: the chip's own squelch, which the main screen goes by, also looks at the noise. In automatic a level
++     * near the line needs it too, except in the first measurement, for which it may not be ready. */
++    const uint16_t sure = s->settings.manual || !s->rssi_smooth || (s->A->bk_read(REG_0C) & 2u) ? 0u : SURE_WITHOUT;
+     if (s->view == SP_VIEW_SPECTRUM) {
+         s->A->bk_write(REG_43, scan_bw[s->settings.step_index]);
+-        sp_measure();
++        sp_measure(0u);
+         s->A->bk_write(REG_43, listen_bw[s->settings.listen_bw]);
+-    } else sp_measure();
++    } else sp_measure(0u);
+     s->peak.rssi = s->scan.rssi;
+     s->rssi_smooth = s->rssi_smooth
+         ? (uint16_t)((s->rssi_smooth * 3u + s->scan.rssi) >> 2) : s->scan.rssi;
+@@ -174,7 +216,7 @@
+     const uint16_t close = s->settings.trigger > LISTEN_CLOSE_HYST
+         ? (uint16_t)(s->settings.trigger - LISTEN_CLOSE_HYST) : 0u;
+     if (!keep && !abrupt) {
+-        if (s->scan.rssi >= close) { s->listen_low = 0u; keep = true; }
++        if (s->scan.rssi >= close + sure) { s->listen_low = 0u; keep = true; }
+         else if (++s->listen_low < LISTEN_LOW_COUNT) keep = true;
+     }
+     if (keep) { s->listen_timer = 320u; return; }
+diff -ru a/spectrum_app.c b/spectrum_app.c
+--- a/spectrum_app.c	2026-12-25 22:05:02.100850100 +0000
++++ b/spectrum_app.c	2026-12-25 22:05:02.138146600 +0000
+@@ -164,16 +164,25 @@
+         SP->rssi_history[slot] = (uint16_t)((prev + rssi) >> 1);
+ }
+ 
+-ROOT_NOINLINE void sp_measure(void)
++/* 1.0x: read at once after a retune the receiver is about 35 dB low, and signals hardly stand out from the noise. */
++ROOT_NOINLINE uint8_t sp_settle_ms(void) { return sp_steps() > SP_WIDTH ? 1u : 2u; }
++
++/* add: settle_add in a sweep, so that sweeping and listening read on the same scale. */
++ROOT_NOINLINE void sp_measure(uint16_t add)
+ {
+     uint16_t rssi = 0u;
+     (void)SP->A->radio_ctl(APP_RADIO_RSSI_SAMPLE, 0u, &rssi);
+-    SP->scan.rssi = rssi & 0x01FFu;
++    rssi = (uint16_t)((rssi & 0x01FFu) + add);
++    SP->scan.rssi = rssi > 0x01FFu ? 0x01FFu : rssi;
+     history_set(SP->scan.i, SP->scan.rssi);
+ }
+ 
+ static void update_scan_info(void)
+ {
++    /* 1.0x: a signal counts as at most 10 dB over the noise, or it would raise the squelch line. */
++    const uint32_t most = SP->auto_floor == SP_RSSI_INVALID ? SP_RSSI_INVALID : SP->auto_floor + 20u;
++    SP->scan.sum += SP->scan.rssi < most ? SP->scan.rssi : most;
++    SP->scan.summed++;
+     if (SP->scan.rssi > SP->scan.rssi_max) {
+         SP->scan.rssi_max = SP->scan.rssi;
+         SP->scan.f_peak = normalize(SP->scan.f);
+@@ -181,9 +190,7 @@
+     }
+     if (SP->scan.rssi < SP->scan.rssi_min) {
+         SP->scan.rssi_min = SP->scan.rssi;
+-        SP->settings.db_min = (int16_t)sp_rssi_dbm(SP->scan.rssi_min);
+-        if (SP->settings.db_min > SP->settings.db_max - 10)
+-            SP->settings.db_min = (int16_t)(SP->settings.db_max - 10);
++        SP->quiet_f = SP->scan.f;
+         SP->redraw_status = true;
+     }
+ }
+@@ -228,7 +235,9 @@
+ {
+     if (!blacklisted(SP->scan.i) &&
+         SP->rssi_history[history_slot(SP->scan.i)] != SP_RSSI_INVALID) {
+-        set_scan_freq(SP->scan.f); sp_measure(); update_scan_info();
++        set_scan_freq(SP->scan.f);
++        SP->A->delay_ms(sp_settle_ms());
++        sp_measure(SP->settle_add); update_scan_info();
+     }
+ 
+     /* A stride above 1 only for more than SP_WIDTH steps (sp_runtime_restart). */
+diff -ru a/spectrum_app.h b/spectrum_app.h
+--- a/spectrum_app.h	2026-12-25 22:05:02.185120000 +0000
++++ b/spectrum_app.h	2026-12-25 22:05:02.223108400 +0000
+@@ -14,6 +14,11 @@
+ #define SP_DRAW_BOTTOM 40u
+ #define SP_BLACKLIST_LEN 15u
+ #define SP_REGISTER_COUNT 7u
++/* 1.0x: the graph shows at least SP_DB_SPAN dB, from SP_DB_BELOW under the noise. */
++#define SP_DB_SPAN 46
++#define SP_DB_BELOW 5
++#define SP_DB_MIN_START (-125)
++#define SP_DB_MAX_START (SP_DB_MIN_START + SP_DB_SPAN)
+ 
+ enum {
+     SP_LEAF_CURVE = 0,
+@@ -53,6 +58,8 @@
+     uint16_t count;
+     uint32_t f;
+     uint32_t f_peak;
++    uint32_t sum;             /* 1.0x: for the usual noise of the sweep */
++    uint16_t summed;
+ } sp_scan_t;
+ 
+ typedef struct {
+@@ -74,6 +81,7 @@
+     uint32_t measured_f;
+     uint32_t temp_f;
+     uint32_t channel_f;
++    uint32_t quiet_f;         /* 1.0x: where the last sweep read least */
+ 
+     uint16_t rssi_history[SP_WIDTH];
+     uint16_t blacklist[SP_BLACKLIST_LEN];
+@@ -83,6 +91,7 @@
+     uint16_t auto_floor;
+     uint16_t listen_prev;
+     uint16_t rssi_smooth;
++    uint16_t settle_add;      /* 1.0x: how much more a settled receiver reads than a sweep, raw units */
+     uint16_t interlace_stride;
+     uint16_t interlace_phase;
+     uint16_t status_timer;
+@@ -107,6 +116,7 @@
+     uint8_t listen_low;
+     uint8_t manual_db_sweeps;
+     uint8_t render_timer;
++    uint8_t settle_known;     /* 1.0x: how often settle_add was measured here, up to 2 */
+     int8_t resume_dir;
+ 
+     bool running;
+@@ -140,7 +150,8 @@
+ bool sp_center_mode(void);
+ int32_t sp_rssi_dbm(uint16_t rssi);
+ void sp_set_freq(uint32_t f);
+-void sp_measure(void);
++void sp_measure(uint16_t add);
++uint8_t sp_settle_ms(void);
+ void sp_toggle_rx(bool on);
+ #define sp_relaunch() do { SP->rearm_scan = true; SP->new_scan = true; } while (0)
+ bool sp_leaf(uint8_t id);

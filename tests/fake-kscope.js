@@ -82,7 +82,11 @@ class FakeKscopePort {
 
   off() { this.mode = this.back === 3 ? 0 : this.back; this.stay = 0; this.units = 0; this.state(); }
 
-  heard(units) { return this.signals[units] ?? (Object.keys(this.signals).length || this.back ? this.floor + Math.round(Math.random() * 2) : this.level); }
+  // steady: a frequency the page chose has `level`, also after a sweep.
+  // more: dB that it reads more while listening than it did.
+  heard(units) { return (this.mode === 3 && this.more || 0) + this.level_(units); }
+
+  level_(units) { return this.steady && this.stay ? this.level : this.signals[units] ?? (Object.keys(this.signals).length || this.back ? this.floor + Math.round(Math.random() * 2) : this.level); }
 
   // 800 steps a second, in four passes if there are more than 128, as KScope does.
   sweepOn(now) {

@@ -15,6 +15,10 @@ const LEARN_SWEEPS = 3;                  // before the noise is known
 const CARRY_ON = 25;                     // tenths of a second the radio waits after a signal before it sweeps on
 const LISTEN_OFFSET = 13;                // dB more that the radio reads while it listens than in a sweep, until it is measured
 const MEASURE_MS = 2500;
+// The offset changes with the noise. Once it is too low, static alone holds a frequency. So a stop this long, this steady and this
+// near the noise is a reason to measure again; a real signal is found again right after it.
+const DOUBTFUL_MS = 6000, DOUBTFUL_SPREAD = 4, DOUBTFUL_DB = 12, DOUBTED_MS = 60000;
+const AROUND_MS = 5000;                  // at most, for showAround()
 const VISIT_MS = 5000;                   // on the main screen's frequency, before the first sweep
 const OPENING_LINE = -119;               // dBm, as the Signal meter reads: the manual squelch line that Computer sound opens with
 const PAST_MS = 180000, PAST_ROW_MS = 500, PAST_GAP_MS = 4000;  // the waterfall: how far back it goes, and the time in one row
@@ -24,6 +28,7 @@ const LIVE_TEXT = 0.65, LEAST_CAP = 9;  // of the size of the radio's own charac
 const LIVE_GRAPH = { top: 21, bottom: 31, fall: 31.9, end: 56.4 };  // rows of the radio's screen, which has the same size
 const HEAT = [[0, [10, 32, 78]], [0.12, [58, 108, 205]], [0.3, [150, 205, 255]], [0.5, [255, 255, 255]], [0.7, [255, 226, 60]], [1, [255, 90, 40]]];
 
+const senseName = (margin, before = " ") => { const name = Object.keys(SENSE_DB).find(n => SENSE_DB[n] === margin); return name ? before + name : ""; };
 const middleOf = list => list.length ? [...list].sort((a, b) => a - b)[list.length >> 1] : null;
 const between = (value, [low, high]) => Math.min(high, Math.max(low, value));
 
@@ -78,6 +83,8 @@ const live = {
   phase: "",         // "learn" the noise, "measure" how much more it reads while listening, then "run"
   measuring: null,
   offsets: new Map(),
+  steady: null,      // { units, from, got } of the stop it is at
+  doubted: new Map(),  // units -> until when it isn't doubted again
   offset: LISTEN_OFFSET,
   margin: LIVE_MARGIN,
   fixed: null,       // the line in dBm when it doesn't follow the noise
@@ -127,6 +134,7 @@ const live = {
     if (![0, 1, 2].some(n => kscopeTunes(next.first + n * next.count * Number(next.step) * 50))) throw new Error("KScope can't receive that band");
     if (!this.band || next.count !== this.band.count || next.step !== this.band.step) this.jump = null;
     this.band = next;
+    followMode(next);
     this.jump ??= Math.floor(next.count * this.stepUnits / 2);
     this.sweep = new Sweep({ first: next.first, step: this.stepUnits, count: next.count });
     Object.assign(this, { on: true, phase: "learn", measuring: null, line: null, wanted: null, scale: null, sweptAt: performance.now() });
@@ -175,7 +183,25 @@ const live = {
     const level = got.length >= 4 ? middleOf(got.slice(2)) : null, offset = level === null ? LISTEN_OFFSET : between(Math.round(level - low), [0, 40]);
     if (level !== null) this.offsets.set(key, offset);
     link.sendApp(KSCOPE.resume());
+    if (this.fixed !== null) this.fixed += this.offset - offset;  // a manual line stays at the same dBm as shown
     this.run(offset);
+  },
+
+  // Is it static that holds this frequency? Then the offset is measured again, and the sweep goes on.
+  checkStatic(app) {
+    if (this.wanted !== null || sound.byHand || this.muted || app.level === null || this.sweep.noise === null) return;
+    const now = performance.now();
+    if (this.steady?.units !== app.units) this.steady = { units: app.units, from: now, got: [] };
+    const { from, got } = this.steady;
+    got.push({ level: app.level, at: now });
+    while (got[0].at < now - DOUBTFUL_MS) got.shift();
+    if (now - from < DOUBTFUL_MS || this.doubted.get(app.units) > now) return;
+    const levels = got.map(g => g.level);
+    if (Math.max(...levels) - Math.min(...levels) > DOUBTFUL_SPREAD || middleOf(levels) > this.sweep.noise + this.offset + DOUBTFUL_DB) return;
+    this.doubted.set(app.units, now + DOUBTED_MS);
+    this.offsets.clear();
+    this.leave();
+    this.measure();
   },
 
   run(offset) {
@@ -240,6 +266,7 @@ const live = {
     if (app.level !== null && at >= 0 && at < this.sweep.count) this.sweep.levels[at] = Math.max(app.level - this.offset, this.sweep.noise ?? -160);
     if (this.sweep.noise !== null && this.open) noteCall(app.units, Math.max(PAST_LEAST, app.level - this.offset - this.sweep.noise));
     if (this.found) this.checkFound();
+    if (this.current !== null) this.checkStatic(app);
     if (this.current === null) return;
     $("rx").classList.toggle("on", this.open);
     if (heard && !this.muted && heard.now !== (this.wanted === null || this.open)) { heard.now = !heard.now; showNames(); }
@@ -265,7 +292,7 @@ const live = {
     const was = this.current;
     this.endVisit();
     if (this.found && was !== null && this.sweep) this.sweep.levels[this.sweep.place(was)] = this.sweep.noise;  // so that it isn't found again before it is measured again
-    this.found = null;
+    this.found = this.steady = null;
     this.current = null;
     this.sweptAt = performance.now();
     this.muted = false;
@@ -294,6 +321,16 @@ const live = {
     this.current = null;
     if (!byHand) link.sendApp(KSCOPE.receiver(...this.receiver), KSCOPE.listen(units, this.band.mode === "AM"));
     this.arrive(units);
+  },
+
+  shows(units) { return this.on && this.sweep.place(units) >= 0 && this.sweep.place(units) < this.sweep.count; },
+
+  // Draws the band around a frequency, until the noise is known. Then the picture is there before stay(), which sweeps no more.
+  async showAround(units) {
+    const { band } = this, width = band ? band.count * this.stepUnits : 0;
+    this.start(band && units >= band.first && units < band.first + width ? band : bandAround(units));
+    const { sweep } = this;
+    for (const until = performance.now() + AROUND_MS; this.on && this.sweep === sweep && (this.phase !== "run" || this.sweep.noise === null) && performance.now() < until;) await sleep(50);
   },
 
   // Listens there for a moment, and then sweeps, unless the user does something first.
@@ -416,6 +453,7 @@ const live = {
     if (staying === null) this.start(band);
     else {
       this.band = this.fit(band);
+      followMode(this.band);
       this.remember();
       this.stay(staying);
     }
@@ -452,6 +490,18 @@ const live = {
     return this.squelchText();
   },
 
+  // The radio's three names for how far automatic stays above the noise, in turn. From manual it first goes back to automatic.
+  async nextSense() {
+    this.needBand();
+    this.opening = null;
+    if (this.fixed !== null) this.fixed = null;
+    else this.margin = Object.values(SENSE_DB).find(db => db < this.margin) ?? SENSE_DB.WEAK;
+    this.setLine(true);
+    this.remember();
+    this.draw();
+    return this.squelchText();
+  },
+
   // As on the radio: four steps more or less.
   async jumpSize(by) {
     this.needBand();
@@ -463,7 +513,7 @@ const live = {
   },
 
   squelchText() {
-    if (this.fixed === null) return `Automatic squelch, ${this.margin} dB above the noise${this.margin === LIVE_MARGINS[0] ? ", the lowest" : ""}`;
+    if (this.fixed === null) return `Automatic squelch${senseName(this.margin)}, ${this.margin} dB above the noise${this.margin === LIVE_MARGINS[0] ? ", the lowest" : ""}`;
     return `Manual squelch, ${this.fixed + this.offset} dBm${this.fixed <= this.lowest ? ", just above the noise" : ""}`;
   },
 
@@ -486,7 +536,6 @@ const live = {
     $("live").hidden = !link.app;
     for (const id of ["names", "controls", "moveUp", "moveDown"]) $(id).hidden = !link.app;
     if (link.app && heard) { heard.now = false; showNames(); }
-    if (link.app) $("fm").before($("sound")); else $("fm").after($("sound"));
     showBands();
     update();
   },
@@ -498,7 +547,7 @@ const live = {
   },
 };
 // `live.band` is the band shown, so the call that opens a favourite has another name there.
-const liveKeys = { band: band => live.openBand(band), ...Object.fromEntries(["readBand", "move", "resize", "nudge", "shiftSquelch", "squelchMode", "jumpSize"].map(name => [name, (...rest) => live[name](...rest)])) };
+const liveKeys = { band: band => live.openBand(band), ...Object.fromEntries(["readBand", "move", "resize", "nudge", "shiftSquelch", "squelchMode", "nextSense", "jumpSize"].map(name => [name, (...rest) => live[name](...rest)])) };
 
 try {
   const { band, margin } = JSON.parse(localStorage.getItem(LIVE_STORE)) ?? {};
@@ -673,7 +722,7 @@ function drawLive(canvas, { band, sweep, on, phase, current, staying, line, offs
   }
   const { count, levels, noise } = sweep, mhz = units => (units / 1e5).toFixed(3);
   const loudest = sweep.strongest(count >> 1, count), listening = current !== null;
-  write(fixed !== null ? `M ${line + offset} dBm` : `A ${margin} dB`, 0.5, 1.4, 40, 4.4);
+  write(fixed !== null ? `M ${line + offset} dBm` : `A${senseName(margin, ":")} ${margin} dB`, 0.5, 1.4, 40, 4.4);
   write(!on ? "STOPPED" : phase !== "run" ? "MEASURING NOISE" : staying ? "HOLD" : listening ? "LISTENING" : "SWEEPING", 77, 1.4, 50, 4.4, "right");
   write(`${count}x`, 0.5, 9, 28, 4.4);
   write(`${Number(band.step)}k`, 0.5, 15, 28, 4.4);

@@ -11,6 +11,7 @@ function bandRange({ from, count, step }) {
 function updateButtons() {
   const off = tuner.busy || (!link.connected && !link.app);  // KScope takes the same clicks: see scope.js
   for (const button of document.querySelectorAll("#quick button, #bands .radio, #fm .radio, #fmList .play, #hold, #readHere")) button.disabled = off;
+  for (const button of document.querySelectorAll("#liveSweep, #soundListen")) button.disabled = off || (!link.app && link.kind !== "usb");  // from the main screen they start KScope
   for (const button of document.querySelectorAll(".move, .nudge")) button.disabled = off && !(tuner.moving && (link.connected || link.app));
   for (const button of document.querySelectorAll("#fm .playing")) button.disabled = off || !$("fmPower").classList.contains("on");
 }

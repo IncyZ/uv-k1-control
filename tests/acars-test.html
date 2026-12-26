@@ -59,7 +59,7 @@ check("two wrong bits are put right", hear(19200, { damage: [130, 180] }), [10, 
 // ---- In plain words. Made-up messages, put together bit by bit. ----
 const bitsOf = pairs => pairs.map(([value, count]) => (value < 0 ? value + 2 ** count : value).toString(2).padStart(count, "0")).join("");
 function sealed(imi, pairs) {
-  const bits = bitsOf(pairs), bytes = bits.padEnd(Math.ceil(bits.length / 8) * 8, "0").match(/.{8}/g).map(b => parseInt(b, 2)), name = ".G-TEST";
+  const bits = bitsOf(pairs), bytes = bits.padEnd(Math.ceil(bits.length / 8) * 8, "0").match(/.{8}/g)?.map(b => parseInt(b, 2)) ?? [], name = ".G-TEST";
   const hex = v => v.toString(16).toUpperCase();
   return `/TESTADR.${imi}${name}${bytes.map(b => hex(b).padStart(2, "0")).join("")}${hex(messageSum([...[...imi + name].map(c => c.charCodeAt(0)), ...bytes])).padStart(4, "0")}`;
 }
@@ -80,6 +80,9 @@ check("ocean, another airline's way", [words("/EGGX.RCL 046\nTST22B -POINT/1531 
 check("position, another airline's way", words("FST01EGLLKBWIN515000W0001300195 514", "15"), ["Is over London", "Flying from London Heathrow to Baltimore"]);
 check("others", [words("046EGLLA", "B9"), words("0EV131836VS", "SA"), words("#M1BPOSN50220W001528,AAA,141129,320,BBB,143128,CCC,M47,25158,1"), words("#M1BPRG/TS141545,251226/DTKBWI,33L,171,220558,0000"), words("ETA 1200 GATE B32 PLEASE")],
   [["Asks for the arrival weather and runway information (ATIS) of London Heathrow"], ["Connected by VHF radio at 13:18 UTC", "Working now: VHF radio, satellite"], ["Is 24 miles south of Bournemouth, at 32,000 ft", "Next point: BBB at 14:31 UTC"], ["Expects to land at Baltimore, runway 33L, at 22:05 UTC"], ["Gate B32"]]);
+check("controllers: closes, also by way of the flight computer", [words(sealed("DR1", []), "BA"), words(sealed("DR1", []).replace("/", "#M1B/BA "))], [["Closes the connection to the controllers"], ["Closes the connection to the controllers"]]);
+check("logged on to the next", words("/TESTADR.AFN/FMHTST12V,.G-TEST,400000,120000/FCPSNNCPXA,0ABCD", "B0"), ["Tells its controllers that it has logged on to the next ones, at Shannon, as TST12V"]);
+check("faults, and winds not accepted", [words("#CFB 1 2 3"), words("#CFB/TEST. EXISTING FAULTS SUMMARY"), words("#M1BREJPWI,1,2")], [["Report from the computer that keeps the aircraft's faults, for the airline's engineers"], ["Report from the computer that keeps the aircraft's faults, for the airline's engineers", "A list of the faults it has now"], ["Its flight computer did not accept a wind forecast"]]);
 check("route", [words("X EGKKMMUN605"), words("EGLL/KJFK"), words("ABCDEFGH"), words("EGLLKJFKX")], [["Flying from London Gatwick to Cancun"], ["Flying from London Heathrow to New York JFK"], [], []]);
 check("nothing to explain", [words("GE"), words(""), words("TEST 123")], [[], [], []]);
 out.textContent += `\n${failed ? `${failed} FAILED` : "All passed"}`;

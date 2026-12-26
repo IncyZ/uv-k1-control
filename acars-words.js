@@ -45,8 +45,8 @@ function checkedAcars(text) {
   if (!imi) return null;
   const body = rest.slice(0, -4), sent = parseInt(rest.slice(-4), 16), name = body.slice(0, 7), hex = body.slice(7);
   const chars = s => [...s].map(c => c.charCodeAt(0));
-  if (/^[.A-Z0-9-]{7}$/.test(name) && hex.length % 2 === 0 && /^[0-9A-F]+$/.test(hex)) {
-    const bytes = hex.match(/../g).map(h => parseInt(h, 16));
+  if (/^[.A-Z0-9-]{7}$/.test(name) && hex.length % 2 === 0 && /^[0-9A-F]*$/.test(hex)) {
+    const bytes = (hex.match(/../g) ?? []).map(h => parseInt(h, 16));
     if (messageSum([...chars(imi + name), ...bytes]) === sent) return { imi, bytes };
   }
   for (const line of [body, body.replace(/\n/g, "\r\n")]) if (messageSum(chars(imi + line)) === sent) return { imi, text: body };
@@ -171,6 +171,9 @@ const mach = digits => `Mach ${(Number(digits) / 100).toFixed(2)}`;
 const EXPLAIN = [
   // Log on: "FMH" and the call sign, "FPO" and the position.
   ({ text }) => {
+    // Then it tells the controllers who sent it there: "FCP" and the new address, 0 for done.
+    const [, name, next] = /^\/[A-Z0-9]{4,7}\.AFN\/FMH([A-Z0-9]+),.*\/FCP([A-Z0-9]{4,7}),0/s.exec(text) ?? [];
+    if (next) return [`Tells its controllers that it has logged on to the next ones${CENTRES[next] ? `, at ${CENTRES[next]}` : ""}, as ${name}`];
     const [, to, callsign] = /^\/([A-Z0-9]{4,7})\.AFN\/FMH([A-Z0-9]+),/.exec(text) ?? [], where = /\/FPO([NS])(\d\d)(\d{3})([EW])(\d{3})(\d{3})/.exec(text);
     if (!callsign) return;
     const at = where && whereabouts(signedBy(where[1], minutes(where[2], where[3])), signedBy(where[4], minutes(where[5], where[6])));
@@ -218,7 +221,8 @@ const EXPLAIN = [
     const [, ns, lat, ew, long] = /^FST\d\d[A-Z]{8}([NS])(\d{6})([EW])(\d{7})/.exec(text) ?? [];
     return ns && [`Is ${whereabouts(signedBy(ns, lat / 1e4), signedBy(ew, long / 1e4))}`];
   },
-  ({ text }) => /RESPWI/.test(text) ? ["Its flight computer has the new wind forecast"] : /REQPWI/.test(text) ? ["Asks for the wind forecast for its route"] : null,
+  ({ text }) => /RESPWI/.test(text) ? ["Its flight computer has the new wind forecast"] : /REQPWI/.test(text) ? ["Asks for the wind forecast for its route"] : /^#M\dB?REJPWI/.test(text) ? ["Its flight computer did not accept a wind forecast"] : null,
+  ({ text }) => /^#CFB/.test(text) ? ["Report from the computer that keeps the aircraft's faults, for the airline's engineers", /EXISTING FAULTS/.test(text) && "A list of the faults it has now"] : null,
   ({ text }) => /^#DFB/.test(text) ? ["Automatic report on the engines and systems, for the airline's engineers"] : /^#\d\dB/.test(text) ? ["Automatic report from the aircraft's systems, for computers to read"] : null,
   ({ text }) => {
     const [, what, number] = /\b(GATE|STAND)[ :#]*([A-Z]?\d{1,3}[A-Z]?)\b/.exec(text) ?? [];
@@ -234,7 +238,7 @@ function routeWords(text) {
 
 // Lines in plain words, or none. message: from readAcars().
 function acarsWords(message) {
-  const { text, fromAircraft } = message;
+  const { fromAircraft } = message, text = message.text.replace(/^#M\dB\/[A-Z0-9]{2} (?=[A-Z0-9]{4,7}\.[A-Z])/, "/");  // the same by way of the flight computer: "#M1B/BA ADDRESS.DR1"
   if (!text) return [];
   const lines = [], checked = checkedAcars(text);
   if (checked?.bytes && fromAircraft) {
@@ -247,7 +251,7 @@ function acarsWords(message) {
       if (!(error instanceof RangeError)) throw error;  // too short to be whole: what was read counts
     }
   }
-  for (const explain of EXPLAIN) lines.push(...(explain(message) ?? []));
+  for (const explain of EXPLAIN) lines.push(...(explain({ ...message, text }) ?? []));
   lines.push(routeWords(text));
   return lines.filter(Boolean);
 }

@@ -37,6 +37,7 @@ async function sendClicks(keys) {
     else if (["count", "step"].includes(clicks[0].what)) text = await keys.resize(takeResize);
     else if (clicks[0].what === "squelch") text = await keys.shiftSquelch(takeSquelch);
     else if (clicks[0].what === "auto") { clicks.shift(); text = await keys.squelchMode(); }
+    else if (clicks[0].what === "sense") { clicks.shift(); text = await keys.nextSense(); }
     else if (clicks[0].what === "jump") text = await keys.jumpSize(clicks.shift().by);
     else {
       const { what, by } = clicks.shift();
@@ -90,13 +91,13 @@ function checkJumpSpot(screen) {
   if (step) jumpSpot = Number(step) < CENTRED_BELOW ? JUMP_SPOTS.centred : JUMP_SPOTS.usual;
 }
 
-// [setting, name when below the screen, side, row of its text on the radio's screen, [label, change, what it does]...]
+// [setting, name when below the screen, side, row of its text on the radio's screen, [label, change, what it does, setting if another]...]
 const CONTROLS = [
   ["count", "Steps shown", "left", 11.5, ["−", -1, "Fewer steps: a narrower view"], ["+", 1, "More steps: a wider view"]],
   ["step", "Step size", "left", 17.5, ["−", -1, "Smaller steps: a narrower, finer view"], ["+", 1, "Bigger steps: a wider, coarser view"]],
   ["mode", "FM / AM", "right", 11.5, ["Mode", 1, "FM, AM and USB in turn"]],
   ["listen", "Bandwidth", "right", 17.5, ["−", -1, "Narrower listening bandwidth"], ["+", 1, "Wider listening bandwidth"]],
-  ["auto", "Squelch", "left", 3.5, ["A / M", 1, "Automatic or manual squelch"]],
+  ["auto", "Squelch", "left", 3.5, ["A / M", 1, "Automatic or manual squelch"], ["W / N / S", 1, "Automatic squelch: WEAK, NORM and STRG in turn. WEAK keeps the line furthest above the noise, STRG closest", "sense"]],
   ["squelch", "Squelch 1 dB", "left", 25, ["▼", -1, "Squelch line 1 dB down. In automatic: closer to the noise"], ["▲", 1, "Squelch line 1 dB up. In automatic: further above the noise"]],
   ["squelch", "Squelch 5 dB", "right", 25, ["▼", -5, "Squelch line 5 dB down. In automatic: closer to the noise"], ["▲", 5, "Squelch line 5 dB up. In automatic: further above the noise"]],
   ["jump", "▲▼ key jump", "inside", 59.5, ["−", -1, "▲ and ▼ on the keypad move it less"], ["+", 1, "▲ and ▼ on the keypad move it more"]],
@@ -108,7 +109,7 @@ for (const [what, name, , , ...parts] of CONTROLS) {
   const control = document.createElement("div"), label = document.createElement("small");
   control.className = `control ${what}`;
   label.textContent = name;
-  control.append(label, ...parts.map(([text, by, about]) => {
+  control.append(label, ...parts.map(([text, by, about, other]) => {
     const button = document.createElement("button");
     button.className = "nudge";
     button.textContent = text;
@@ -116,7 +117,7 @@ for (const [what, name, , , ...parts] of CONTROLS) {
     button.setAttribute("aria-label", about);
     button.addEventListener("click", () => {
       button.blur();
-      clicked(what, by, button);
+      clicked(other ?? what, by, button);
     });
     return button;
   }));
@@ -129,10 +130,13 @@ function placeControls(boxWidth, screenWidth, unitX, unitY) {
   const side = (boxWidth - screenWidth) / 2, beside = side >= SIDE_TIGHT && unitY >= LOWEST_DOT;
   const rows = 6 * unitY, roomy = side >= SIDE_ROOMY && rows >= 42;  // rows: from one setting to the next
   $("controls").style.setProperty("--low", `${Math.min(34, rows - 3)}px`);
+  // The two squelch buttons, one above the other, share what is free above the next control.
+  const above = (11.5 * unitY - (roomy ? 40 : Math.min(34, rows - 3)) / 2) / 2;
+  $("controls").style.setProperty("--pair", `${Math.min(40, above - 3)}px`);
   $("controls").className = beside ? (roomy ? "beside" : "beside tight") : "";
   [...$("controls").children].forEach((control, i) => {
-    const [, , edge, row] = CONTROLS[i];
-    control.style.top = beside ? `${FRAME + row * unitY}px` : "";
+    const [what, , edge, row] = CONTROLS[i];
+    control.style.top = beside ? `${FRAME + (what === "auto" ? above - 3 : row * unitY)}px` : "";
     if (edge === "inside") {
       control.querySelectorAll("button").forEach((button, n) => { button.style.left = beside ? `${side + FRAME + (link.app ? JUMP_SPOTS.live : jumpSpot)[n] * unitX}px` : ""; });
       return;

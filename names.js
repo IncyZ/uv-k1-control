@@ -134,6 +134,7 @@ function showNames() {
   const key = JSON.stringify([title, heard.now, heard.units, heard.mode]);
   if (key === shownNames) return;
   shownNames = key;
+  if (heard.now) followHeard();
   $("namesTitle").textContent = title;
   $("namesTitle").classList.toggle("on", heard.now);
   updateButtons();

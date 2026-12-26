@@ -10,6 +10,9 @@ const LOAN_RETRY_MS = 1500;   // a key that arrives late still counts, so wait b
 const LOAN_LOST_MS = 3000;    // MENU still hasn't done anything by then: it never arrived
 const LOAN_LINE_KEYS = [KEY.N3, KEY.N9, KEY.STAR, KEY.F, KEY.EXIT];  // these do something else in manual, or leave the spectrum
 
+// Our own Spectrum app (1.0+2) shows the strength in automatic too, as "A:NORM -101", so nothing needs to be borrowed.
+const TELLS_LEVEL = /^(A:\w+) -?\d+$/;
+
 const statusText = screen => findText(screen).runs.find(run => run.y < 8 && run.x <= 3)?.text.trim() ?? "";
 
 // While the radio sweeps, static reads much lower than once it has stopped on a frequency. So after a signal ends, the static alone can
@@ -97,7 +100,7 @@ class StrengthReader {
     const text = statusText(this.screen), auto = /^A:(WEAK|NORM|STRG)/.test(text), manual = text.startsWith("M ");
     if (!auto && !manual) return;
     if (this.was === null) {
-      if (auto && !this.gaveUp && now - this.since >= LOAN_AFTER_MS && now - this.pressedAt >= LOAN_RETRY_MS && this.free() && this.wanted()) {
+      if (auto && !TELLS_LEVEL.test(text) && !this.gaveUp && now - this.since >= LOAN_AFTER_MS && now - this.pressedAt >= LOAN_RETRY_MS && this.free() && this.wanted()) {
         this.setWas(text);
         this.pressMenu(now);
       }
@@ -152,5 +155,8 @@ class StrengthReader {
   }
 
   // What the status text should say, or null to leave it.
-  shownInstead(text) { return this.was !== null && text.startsWith("M ") ? this.was : null; }
+  shownInstead(text) {
+    if (this.was !== null && text.startsWith("M ")) return this.was;
+    return text.match(TELLS_LEVEL)?.[1] ?? null;
+  }
 }

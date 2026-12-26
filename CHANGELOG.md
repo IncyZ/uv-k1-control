@@ -1,5 +1,21 @@
 # Changes
 
+## 0.4.1 (26 December 2026)
+
+- A new Spectrum app for the radio, in [install](install/README.md): a calmer graph, and static keeps channels open far less. The original still works
+- Choosing a channel in the Message decoder starts it, and the big screen shows the band around it. Listen does the same when no spectrum is on
+- When the spectrum stops on a signal on one of the Message decoder's channels, the decoder's list changes to that channel
+- The Message decoder tries to read every signal the spectrum stops on, on any frequency, without Start. Read messages is there for every frequency. On a named airband channel it says that people talk there
+- More aircraft messages explained: fault reports, changing from one group of controllers to the next, and the later parts of long messages
+- The Message decoder can listen to the three main aircraft channels in turn: the first choice in its list
+- The Message decoder's list is kept for a day, also when the page is closed. When nothing comes, it says why: too much background noise, or just a quiet spell
+- AM or FM under Computer sound changes with the band on the live spectrum. It could stay on AM after an aircraft channel
+- Computer sound no longer stays on plain static when the noise has changed: it measures the radio again and sweeps on
+- The Spectrum button opens the spectrum with sound on the computer, which draws much better. Without the KScope-PC app it opens the radio's own, and so does F and then 5
+- The Computer sound panel is always there, also on the radio's own screens. Its Start and Listen start KScope-PC
+- Computer sound, clicked again, and EXIT go all the way back to the radio's main screen. They could stop at the radio's list of apps
+- A W / N / S button beside the spectrum switches automatic squelch between WEAK, NORM and STRG, on both spectrums
+
 ## 0.4.0 (25 December 2026)
 
 - Message decoder: explains many aircraft messages in plain words: position and height, talk with controllers, log-ons, ocean clearances, airport information requests, expected landing

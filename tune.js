@@ -175,6 +175,11 @@ class Tuner {
     for (let i = 0; i < 4 && isMenu(this.link.frame.screen); i++) {
       await this.changed(KEY.EXIT, screen => isMenu(screen) && arrowPage(screen) === null ? columns(screen, 1, 0, WIDTH) : "closed");
     }
+    // The radio shows its list of apps after one has closed.
+    for (let i = 0; i < 4 && isAppList(this.link.frame.screen); i++) {
+      await this.changed(KEY.EXIT, isAppList);
+      await this.until(screen => arrowPage(screen) !== null, "", 600).catch(this.unlessLost);  // it blinks while the radio receives
+    }
     const fKey = screen => statusShows(screen, F_KEY_ICON);
     for (let i = 0; i < 2 && !isSpectrum(this.link.frame.screen); i++) {
       if (arrowPage(this.link.frame.screen) === null) throw new Error("Put the radio on its normal screen or the spectrum, then try again");
