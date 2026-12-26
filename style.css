@@ -110,6 +110,15 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #screen, #live { display: inline-block; vertical-align: top; box-sizing: content-box; border: 12px solid #0a2a6a; border-radius: 14px; background: #0a2a6a; }
 #under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; max-width: 100%; margin: 12px auto 0; }
 #under.narrow #names { order: 1; flex-basis: 100%; max-width: none; }
+#groups { flex: 1 0 100%; order: -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#groups[hidden] { display: none; }
+#groups button { flex: 0 1 132px; min-height: 46px; padding: 4px 6px; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+#groups small { margin-top: 2px; color: #7aa2e0; font: 11.5px Consolas, monospace; }
+#groups button.on { background: #15803d; }
+#groups button.on small { color: inherit; }
+/* Those are for a band. */
+.channels :is(.count, .step, .jump) { display: none; }
+.channels .moves { visibility: hidden; }
 #under.narrow .moves { flex: 1 1 200px; max-width: 300px; }
 .moves { flex: 0 1 300px; display: flex; gap: 8px; }
 .move { flex: 1 1 88px; min-width: 0; min-height: 56px; padding: 6px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; }
@@ -125,7 +134,7 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #namesHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 34px; margin-bottom: 6px; }
 #readHere { background: var(--blue); }
 #readHere.on { background: #15803d; }
-#hold, #readHere { padding: 6px 16px; font-size: 14px; font-weight: 600; }
+#hold, #readHere, #skip { padding: 6px 16px; font-size: 14px; font-weight: 600; }
 #names #holdStatus { margin: 0 0 6px; }
 #names #holdStatus:empty { display: none; }
 #names #holdStatus.problem { color: #fbbf24; }
@@ -184,6 +193,7 @@ aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
 aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #quick button { min-height: 46px; padding: 4px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+#quick button:last-child:nth-child(3n + 1) { grid-column: 1 / -1; }  /* alone in its row */
 #quick small { margin-top: 2px; color: #7aa2e0; font: 11.5px Consolas, monospace; }
 #quick button.on { background: #15803d; }
 #quick button.on small { color: inherit; }

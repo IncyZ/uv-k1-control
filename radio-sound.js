@@ -78,7 +78,7 @@ function showSound() {
   $("soundListen").textContent = panelListens() ? "Stop" : "Listen";
   $("soundListen").classList.toggle("on", panelListens());
   $("soundRecord").disabled = !sound.on && !live.on && !sound.wav;
-  $("liveSweep").textContent = !there ? "Start" : !live.on ? (live.band ? `Sweep ${live.range()} MHz` : "Sweep") : live.staying ? "Back to the sweep" : "Stop";
+  $("liveSweep").textContent = !there ? "Start" : !live.on ? (live.band || live.list ? `Sweep ${live.what}` : "Sweep") : live.staying ? "Back to the sweep" : "Stop";
   $("liveSweep").classList.toggle("on", live.on && !live.staying);
   $("soundRecord").classList.toggle("on", !!sound.wav);
   if (!sound.wav) $("soundRecord").textContent = "Record";
@@ -112,7 +112,7 @@ function setPanelSquelch(level) {
 }
 
 function rememberSound() {
-  localStorage.setItem(SOUND_STORE, JSON.stringify({ mhz: $("soundMhz").value, mode: $("soundMode").value, volume: $("soundVolume").value, squelch: sound.squelch, raw: $("soundRaw").checked }));
+  localStorage.setItem(SOUND_STORE, JSON.stringify({ mhz: $("soundMhz").value, mode: $("soundMode").value, volume: $("soundVolume").value, squelch: sound.squelch, wait: live.linger, raw: $("soundRaw").checked }));
 }
 
 const soundGain = () => (Number($("soundVolume").value) / 100) ** 2 * 2;
@@ -148,7 +148,7 @@ async function startSound() {
   const mode = soundMode(units), raw = $("soundRaw").checked && MODES[mode][0] === 1;
   Object.assign(sound, { on: true, units, mode, lastAt: performance.now(), startedAt: performance.now(), lost: 0, byHand: true });
   $("soundMhz").value = soundMhz(units);
-  link.sendApp(KSCOPE.receiver(...(mode === "AM" && live.on && live.band.mode === "AM" ? live.receiver : MODES[mode])), KSCOPE.speaker(false), KSCOPE.sound(raw ? 2 : 1, raw), KSCOPE.listen(units, mode === "AM"));
+  link.sendApp(KSCOPE.receiver(...(mode === "AM" && live.on && !live.list && live.band.mode === "AM" ? live.receiver : MODES[mode])), KSCOPE.speaker(false), KSCOPE.sound(raw ? 2 : 1, raw), KSCOPE.listen(units, mode === "AM"));
   if (live.on) live.stay(units, true);
   rememberSound();
   saySound("Starting…");
@@ -183,8 +183,8 @@ async function openSpectrum(q) {
 }
 $("connect").addEventListener("click", () => { noKscope = false; });
 
-// sweepNow: without playing the main screen's frequency first.
-async function openSound(q, sweepNow = false) {
+// Starts KScope from the radio's screen. Returns the band that was on it, the main screen's frequency, and the band to sweep.
+async function startKscope(q) {
   const before = bandBefore(q.screen);
   await q.main();
   const units = mainVfo(q.screen)?.units, middle = before && before.first + before.count * Number(before.step) * 50;
@@ -193,6 +193,12 @@ async function openSound(q, sweepNow = false) {
   const version = await q.startApp("KScope-PC");
   sessionStorage.setItem(VERSION_STORE, version ?? "");
   sessionStorage.setItem(RETURN_STORE, "1");
+  return { before, units, wanted };
+}
+
+// sweepNow: without playing the main screen's frequency first.
+async function openSound(q, sweepNow = false) {
+  const { before, units, wanted } = await startKscope(q);
   if (wanted) live.start(wanted);
   if (sweepNow || before || !units || !kscopeTunes(units)) return "Computer sound is on. You hear signals when the sweep finds them";
   live.visit(units);
@@ -323,7 +329,7 @@ setInterval(() => {
     $("soundRecord").textContent = `Stop ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }
   if (live.on && !sound.on) {
-    return saySound(live.phase === "run" ? `Sweeping ${live.range()} MHz. You hear a signal when it finds one` : "Measuring the noise…");
+    return saySound(live.phase === "run" ? `Sweeping ${live.what}. You hear a signal when it finds one` : "Measuring the noise…");
   }
   if (!sound.on) return;
   if (performance.now() - sound.lossAt > 10000) Object.assign(sound, { lost: 0, lossAt: performance.now() });
@@ -365,11 +371,20 @@ $("soundVolume").addEventListener("input", setSoundVolume);
 $("soundSquelch").addEventListener("input", () => {
   const level = Number($("soundSquelch").value);
   if (!squelchOfSweep()) return setPanelSquelch(level);
-  live.setFixed(level - live.offset);
+  live.setFixed(level - (live.heardLine - live.line));
   live.setLine(true);
   sayQuick(live.squelchText());
 });
-for (const id of ["soundVolume", "soundSquelch"]) {
+// How long it stays after a signal, on a band and on the channels.
+function showWait() {
+  live.linger = Number($("soundWait").value);
+  $("soundWaitText").textContent = `${live.linger} s`;
+}
+$("soundWait").addEventListener("input", () => {
+  showWait();
+  if (live.on) live.setLine(true);  // tells the radio
+});
+for (const id of ["soundVolume", "soundSquelch", "soundWait"]) {
   $(id).addEventListener("change", event => {
     event.target.blur();
     rememberSound();
@@ -382,13 +397,15 @@ $("soundRecord").addEventListener("click", event => {
   showSound();
 });
 try {
-  const { mhz, mode, volume, squelch, raw } = JSON.parse(localStorage.getItem(SOUND_STORE)) ?? {};
+  const { mhz, mode, volume, squelch, wait, raw } = JSON.parse(localStorage.getItem(SOUND_STORE)) ?? {};
   if (mhz) $("soundMhz").value = mhz;
   if (mode) $("soundMode").value = mode;
   if ($("soundMode").selectedIndex < 0) $("soundMode").value = "auto";
+  if (wait) $("soundWait").value = wait;
   if (volume) $("soundVolume").value = volume;
   if (squelch) sound.squelch = between(Number(squelch) || SQUELCH_OPEN, [SQUELCH_OPEN, -40]);
   $("soundRaw").checked = !!raw;
 } catch {}  // what was stored can't be read: the usual settings
+showWait();
 $("sound").addEventListener("toggle", showSound);
 showSound();

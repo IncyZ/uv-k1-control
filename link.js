@@ -51,6 +51,7 @@ class RadioLink {
     this.onApp = () => {};     // called when that changes
     this.onSound = () => {};   // called with each piece of sound it sends
     this.onSweep = () => {};   // called with each part of a sweep, or a frequency it now skips
+    this.onChannel = () => {}; // called with each of the radio's saved channels, when KScope was asked for them
     this.writer = null;
     this.onAnswer = null;      // while an answer is awaited
     this.missing = 128;        // screen chunks not received yet
@@ -307,11 +308,12 @@ class RadioLink {
         let received = null;
         if (this.app || performance.now() - lastFrame > APP_ASK_MS) {
           let heard = false;
-          for (const { state, sound, points, skipped } of scope.feed(value)) {
+          for (const { state, sound, points, skipped, channel } of scope.feed(value)) {
             lastApp = performance.now();
             heard = true;
             if (state) this.setApp(state);
             else if (this.app && sound) this.onSound(sound);
+            else if (this.app && channel) this.onChannel(channel);
             else if (this.app) this.onSweep(points, skipped);
           }
           if (this.app) {

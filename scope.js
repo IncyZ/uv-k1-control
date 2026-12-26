@@ -10,20 +10,25 @@ const LIVE_MARGIN = 12, LIVE_MARGINS = [5, 45];  // dB from the noise to the squ
 const LIVE_LINES = [-155, -40];          // dBm for the squelch line, in a sweep
 const LEAST_LINE = 5;                    // dB from the noise to a manual line: lower would stop on everything
 const KSCOPE_LINE = -128;                // the lowest line KScope takes. Below that the page does the stopping: see find()
-const FALSE_MS = 800, DOUBT_MS = 10000;  // how long to listen for a signal that find() saw, and to leave it alone if there was none
+const KEEP_ON = 255;                     // for KScope: never sweep on by itself. It would start its wait again at every speck of static over the line
+const HEARD_OF = 5, HEARD_LATE_MS = 400; // a signal is there while the middle one of this many levels, a second in all, is over the line. That notices its end this late
+const FALSE_MS = 1000, DOUBT_MS = 10000; // how long to listen where there turns out to be no signal, and for find() to leave it alone
+const LEFT_MS = 400;                     // the radio may still tell of the frequency it was on
+const PASS_MS = 10000;                   // Skip: until that frequency has been quiet for this long
 const LEARN_SWEEPS = 3;                  // before the noise is known
-const CARRY_ON = 25;                     // tenths of a second the radio waits after a signal before it sweeps on
+const LINGER = 3;                        // seconds the radio waits after a signal before it sweeps on, until the user chooses
 const LISTEN_OFFSET = 13;                // dB more that the radio reads while it listens than in a sweep, until it is measured
 const MEASURE_MS = 2500;
-// The offset changes with the noise. Once it is too low, static alone holds a frequency. So a stop this long, this steady and this
+// The offset changes with the noise. Once it is too low, static alone holds a frequency. So static this much longer than the wait after a signal, this steady and this
 // near the noise is a reason to measure again; a real signal is found again right after it.
-const DOUBTFUL_MS = 6000, DOUBTFUL_SPREAD = 4, DOUBTFUL_DB = 12, DOUBTED_MS = 60000;
+const DOUBTFUL_MS = 3500, DOUBTFUL_SPREAD = 4, DOUBTFUL_DB = 12, DOUBTED_MS = 60000;
 const AROUND_MS = 5000;                  // at most, for showAround()
 const VISIT_MS = 5000;                   // on the main screen's frequency, before the first sweep
 const OPENING_LINE = -119;               // dBm, as the Signal meter reads: the manual squelch line that Computer sound opens with
 const PAST_MS = 180000, PAST_ROW_MS = 500, PAST_GAP_MS = 4000;  // the waterfall: how far back it goes, and the time in one row
 const PAST_ROWS = PAST_MS / PAST_ROW_MS + 1;
 const PAST_LEAST = 5, PAST_FULL = 40;    // dB over the noise: from the first it is a signal and not a speck of noise, and the last has the hottest colour
+const CIVIL_AIR_END = 13700000;          // KScope listens in AM by itself up to here
 const LIVE_TEXT = 0.65, LEAST_CAP = 9;  // of the size of the radio's own characters, but no smaller than this many px
 const LIVE_GRAPH = { top: 21, bottom: 31, fall: 31.9, end: 56.4 };  // rows of the radio's screen, which has the same size
 const HEAT = [[0, [10, 32, 78]], [0.12, [58, 108, 205]], [0.3, [150, 205, 255]], [0.5, [255, 255, 255]], [0.7, [255, 226, 60]], [1, [255, 90, 40]]];
@@ -53,6 +58,9 @@ class Sweep {
     return true;
   }
 
+  // dB that the noise there differs from `noise`. Only a list of channels knows that (channels.js).
+  apart() { return 0; }
+
   // The strongest step at or beside this place.
   strongest(at, reach) {
     let best = null;
@@ -78,6 +86,8 @@ class Sweep {
 
 const live = {
   band: null,        // { first, count, step, mode, listen }: first in units of 10 Hz, the others as in a favourite
+  list: null,        // { channels, listen, mode: AUTO or for all of them, groups, group } while it sweeps the radio's saved channels, and not the band: see channels.js
+  told: [],          // the line the radio was last told for each of them
   on: false,         // the radio sweeps it, or has stopped on a signal in it
   sweep: null,
   phase: "",         // "learn" the noise, "measure" how much more it reads while listening, then "run"
@@ -87,13 +97,17 @@ const live = {
   doubted: new Map(),  // units -> until when it isn't doubted again
   offset: LISTEN_OFFSET,
   margin: LIVE_MARGIN,
-  fixed: null,       // the line in dBm when it doesn't follow the noise
+  linger: LINGER,
+  fixedLines: { band: null, channels: null },  // see fixed
+  overNoise: null,   // dB from the noise to a manual line, while another group of channels is started
   line: null,        // what the radio was last told
   opening: null,     // { level } in dBm as the Signal meter reads: the manual squelch line to set once the noise is known
   sweptAt: null,     // when the last sweep ended, or this one was begun
   current: null,     // the frequency listened to in the band
   wanted: null,      // the same, if the user chose it: the radio then stays there
-  found: null,       // { at, heard } while it is on a signal that find() stopped at: when it was last there, and if it ever was
+  found: null,       // { at, heard, got, asked } while it is where the sweep stopped: when the signal was last there, if it ever was, the last levels, and if the page asked for it
+  left: null,        // { units, at }: where it was last, and until when
+  passed: new Map(), // Skip: units -> when a signal was last seen there
   doubts: new Map(), // frequencies where find() heard nothing, and until when it leaves them alone
   visiting: 0,       // the timer of visit(), while it is there
   muted: false,      // it is on a locked out frequency, and about to leave
@@ -104,13 +118,19 @@ const live = {
   drawing: false,
 
   get staying() { return this.on && this.wanted !== null && !this.visiting; },
-  get open() { return !!link.app && !this.muted && this.current !== null && (this.line === null || (link.app.level ?? -160) >= this.line + this.offset - 2); },
+  get open() { return !!link.app && !this.muted && this.current !== null && (this.line === null || (link.app.level ?? -160) >= this.heardLine - 2); },
   // The line as levels read while listening, like the Signal meter.
-  get heardLine() { return this.line === null ? null : this.line + this.offset; },
-  get stepUnits() { return Math.round(Number(this.band.step) * 100); },
-  get wait() { return this.band.count > 256 ? 1 : 2; },  // ms more on each step
-  get width() { return LIVE_FILTERS[this.band.mode][this.band.listen] ? this.band.listen : "6.25"; },  // kHz: USB has only one
-  get receiver() { return LIVE_FILTERS[this.band.mode][this.width]; },
+  get heardLine() { return this.line === null ? null : this.line + this.offset + Math.round(this.current === null ? 0 : this.sweep.apart(this.current)); },
+  // The line in dBm when it doesn't follow the noise, or null. For channels it is on the evened out levels: each keeps its own place above its noise.
+  get fixed() { return this.fixedLines[this.list ? "channels" : "band"]; },
+  set fixed(line) { this.fixedLines[this.list ? "channels" : "band"] = line; },
+  get stepUnits() { return this.list ? 833 : Math.round(Number(this.band.step) * 100); },
+  get wait() { return this.sweep.count > 256 && !this.list ? 1 : 2; },  // ms more on each step
+  get width() { return this.list ? (this.list.mode === "USB" ? "6.25" : this.list.listen) : LIVE_FILTERS[this.band.mode][this.band.listen] ? this.band.listen : "6.25"; },  // kHz: USB has only one
+  get receiver() { return !this.list ? LIVE_FILTERS[this.band.mode][this.width] : this.list.mode === "AUTO" ? [0, LIVE_FILTERS.FM[this.width][1]] : LIVE_FILTERS[this.list.mode][this.width]; },  // 0: AM on the airband, else FM
+  modeAt(units) { return this.list && this.list.mode !== "AUTO" ? this.list.mode : this.list ? (inAirband(units) ? "AM" : "FM") : this.band.mode; },
+  get countText() { const { length } = this.list.channels; return `${length} channel${length === 1 ? "" : "s"}`; },
+  get what() { return this.list ? `your ${this.countText}${this.list.group.channels.length === this.list.groups[0].channels.length ? "" : ` in ${this.list.group.name}`}` : `${this.range()} MHz`; },
 
   // ---- The band ----
 
@@ -134,45 +154,68 @@ const live = {
     if (![0, 1, 2].some(n => kscopeTunes(next.first + n * next.count * Number(next.step) * 50))) throw new Error("KScope can't receive that band");
     if (!this.band || next.count !== this.band.count || next.step !== this.band.step) this.jump = null;
     this.band = next;
+    this.list = null;
+    this.fixedLines.channels = null;
     followMode(next);
     this.jump ??= Math.floor(next.count * this.stepUnits / 2);
     this.sweep = new Sweep({ first: next.first, step: this.stepUnits, count: next.count });
-    Object.assign(this, { on: true, phase: "learn", measuring: null, line: null, wanted: null, scale: null, sweptAt: performance.now() });
-    this.leave();
-    sound.on = false;  // an FM station, or a frequency from the panel
-    openPlayer().catch(error => saySound(error.message, true));
-    const raw = $("soundRaw").checked && next.mode === "FM";
-    // It doesn't stop on anything until the noise is known.
-    link.sendApp(KSCOPE.stop(), KSCOPE.receiver(...this.receiver), KSCOPE.speaker(false), KSCOPE.sound(raw ? 2 : 1, raw), KSCOPE.rule(-30, false, CARRY_ON, 0),
-      KSCOPE.range(next.first, this.stepUnits, next.count, this.wait));
+    this.begin($("soundRaw").checked && next.mode === "FM");
+    link.sendApp(KSCOPE.range(next.first, this.stepUnits, next.count, this.wait));
     this.remember();
     this.show();
     return `${this.range()} MHz`;
   },
+
+  // What a band and the channels have in common.
+  begin(raw = false) {
+    Object.assign(this, { on: true, phase: "learn", measuring: null, line: null, wanted: null, scale: null, sweptAt: performance.now() });
+    this.leave();
+    this.passed.clear();
+    this.locks();
+    sound.on = false;  // an FM station, or a frequency from the panel
+    openPlayer().catch(error => saySound(error.message, true));
+    // It doesn't stop on anything until the noise is known.
+    link.sendApp(KSCOPE.stop(), KSCOPE.receiver(...this.receiver), KSCOPE.speaker(false), KSCOPE.sound(raw ? 2 : 1, raw), KSCOPE.rule(-30, false, KEEP_ON, 0));
+  },
+
+  startChannels(list = this.list) {
+    if (!link.app) throw new Error("click Scan my channels first");
+    const { channels } = list, sweep = new ChannelSweep(channels);
+    // Another group has other noise, so a manual line keeps its distance from that.
+    if (this.list && this.fixed !== null && this.phase === "run" && this.sweep.noise !== null) this.overNoise = this.fixed - this.sweep.noise;
+    Object.assign(this, { list, sweep, told: [] });
+    if (!packets) $("soundMode").value = "auto";
+    this.begin();
+    sendInTurn([[], ...tickFrames(channels), KSCOPE.startChannels(this.wait, channels.length, "MY CHANNELS")], () => this.sweep === sweep && this.on);
+    this.show();
+  },
+
+  // What it swept last.
+  again() { return this.list ? this.startChannels() : this.start(); },
 
   remember() { localStorage.setItem(LIVE_STORE, JSON.stringify({ band: this.band, margin: this.margin })); },
 
   // ---- What the radio sends ----
 
   points(points) {
-    if (!this.on || !this.sweep) return;
+    if (!this.on || !this.sweep || points.list !== !!this.list) return;
     if (this.sweep.feed(points)) {
       if (this.sweep.noise !== null) notePast(this.sweep, this.sweptAt);
       this.sweptAt = performance.now();
       if (this.phase === "learn" && this.sweep.sweeps >= LEARN_SWEEPS && this.sweep.noise !== null) this.measure();
-      else if (this.phase === "run") { this.setLine(); this.find(); }
+      else if (this.phase === "run") { this.setLine(); this.checkPassed(); this.find(); }
     }
     this.draw();
   },
 
   // Listens to a quiet step for a moment, without sound, because the radio reads more then than in a sweep.
   measure() {
-    const key = [...this.receiver, this.wait, this.band.first < 28000000].join(), known = this.offsets.get(key);
+    const key = [...this.receiver, this.wait, (this.list ? this.sweep.first : this.band.first) < 28000000, !!this.list].join(), known = this.offsets.get(key);
     if (known !== undefined) return this.run(known);
     const at = this.sweep.quiet();
     this.phase = "measure";
-    this.measuring = { key, units: this.sweep.units(at), low: this.sweep.levels[at], got: [], until: performance.now() + MEASURE_MS };
-    link.sendApp(KSCOPE.listen(this.measuring.units, this.band.mode === "AM"));
+    this.measuring = { key, units: this.sweep.units(at), low: this.sweep.levels[at] + this.sweep.apart(this.sweep.units(at)), got: [], until: performance.now() + MEASURE_MS };
+    link.sendApp(KSCOPE.listen(this.measuring.units, this.modeAt(this.measuring.units) === "AM"));
   },
 
   measured(app) {
@@ -193,11 +236,12 @@ const live = {
     const now = performance.now();
     if (this.steady?.units !== app.units) this.steady = { units: app.units, from: now, got: [] };
     const { from, got } = this.steady;
+    const long = this.linger * 1000 + DOUBTFUL_MS;
     got.push({ level: app.level, at: now });
-    while (got[0].at < now - DOUBTFUL_MS) got.shift();
-    if (now - from < DOUBTFUL_MS || this.doubted.get(app.units) > now) return;
+    while (got[0].at < now - long) got.shift();
+    if (now - from < long || this.doubted.get(app.units) > now) return;
     const levels = got.map(g => g.level);
-    if (Math.max(...levels) - Math.min(...levels) > DOUBTFUL_SPREAD || middleOf(levels) > this.sweep.noise + this.offset + DOUBTFUL_DB) return;
+    if (Math.max(...levels) - Math.min(...levels) > DOUBTFUL_SPREAD || middleOf(levels) - this.sweep.apart(app.units) > this.sweep.noise + this.offset + DOUBTFUL_DB) return;
     this.doubted.set(app.units, now + DOUBTED_MS);
     this.offsets.clear();
     this.leave();
@@ -206,28 +250,30 @@ const live = {
 
   run(offset) {
     Object.assign(this, { offset, phase: "run", measuring: null });
-    if (this.opening && this.sweep.noise !== null) {
+    if (this.opening && !this.list && this.sweep.noise !== null) {
       // Where there is more noise than that, automatic stays on: it would stop on everything.
       const line = this.opening.level - offset;
       if (line >= this.lowest - 2) this.setFixed(line);
       this.opening = null;
     }
+    if (this.list && this.fixed !== null && this.overNoise !== null && this.sweep.noise !== null) this.setFixed(this.sweep.noise + this.overNoise);
+    this.overNoise = null;
     this.setLine(true);
   },
 
   // Stops on a signal that is above the line but too weak for KScope's own stop.
   find() {
-    if (this.line === null || this.line >= KSCOPE_LINE || this.current !== null || this.sweep.noise === null) return;
+    if (this.list || this.line === null || this.line >= KSCOPE_LINE || this.current !== null || this.sweep.noise === null) return;
     const { levels } = this.sweep, now = performance.now();
     let best = null;
     levels.forEach((level, k) => {
       if (level === null || level < this.line || (best !== null && level <= levels[best])) return;
       const units = this.sweep.units(k);
-      if (kscopeTunes(units) && !(this.doubts.get(units) > now) && !lockoutFor(units, this.stepUnits)) best = k;
+      if (kscopeTunes(units) && !(this.doubts.get(units) > now) && !this.barred(units)) best = k;
     });
     if (best === null || levels[best] >= KSCOPE_LINE) return;
     const units = this.sweep.units(best);
-    this.found = { at: now, heard: false };
+    this.found = { at: now, heard: false, got: [], asked: true };
     link.sendApp(KSCOPE.receiver(...this.receiver), KSCOPE.listen(units, this.band.mode === "AM"));
     this.arrive(units);
   },
@@ -235,20 +281,68 @@ const live = {
   // Sweeps on when that signal has gone.
   checkFound() {
     const now = performance.now(), { found, current } = this;
-    if (found.heard ? this.open : (link.app.level ?? -160) >= this.heardLine) Object.assign(found, { at: now, heard: true });
-    if (now - found.at < (found.heard ? CARRY_ON * 100 : FALSE_MS)) return;
+    found.got.push(link.app.level ?? -160);
+    if (found.got.length > HEARD_OF) found.got.shift();
+    if (found.got.length > HEARD_OF / 2 && middleOf(found.got) >= this.heardLine - 2) Object.assign(found, { at: now, heard: true });
+    if (now - found.at < (found.heard ? this.linger * 1000 - HEARD_LATE_MS : FALSE_MS)) return;
     if (!found.heard) this.doubts.set(current, now + DOUBT_MS);
     this.leave();
+    this.left = { units: current, at: now };
     link.sendApp(KSCOPE.resume());
+  },
+
+  // Locked out, or skipped for now.
+  barred(units) {
+    return !!lockoutFor(units, this.stepUnits) || [...this.passed.keys()].some(other => Math.abs(other - units) <= (this.list ? 0 : this.stepUnits * 1.5));
+  },
+
+  // The Skip button: sweeps on, and doesn't stop there again until that signal has ended.
+  pass() {
+    const units = this.current;
+    if (units === null) throw new Error("There is no signal to skip now");
+    if (!this.shows(units) || this.line === null) return this.back();
+    this.passed.set(units, performance.now());
+    this.wanted = null;
+    this.leave();
+    this.left = { units, at: performance.now() };
+    link.sendApp(KSCOPE.skip());
+    return `Skipped ${channelName(units) || `${soundMhz(units)} MHz`}. It comes back once it has been quiet for ${PASS_MS / 1000} seconds`;
+  },
+
+  checkPassed() {
+    const now = performance.now(), { size } = this.passed;
+    for (const [units, last] of [...this.passed]) {
+      const k = this.sweep.place(units), near = this.list ? k : this.sweep.strongest(k, 1);
+      if ((this.sweep.levels[near] ?? -160) >= (this.line ?? 0)) this.passed.set(units, now);
+      else if (now - last > PASS_MS) this.passed.delete(units);
+    }
+    if (this.passed.size !== size) this.locks();
   },
 
   // The squelch line follows the noise, and the radio is told when that makes a difference.
   setLine(now = false) {
     if (this.phase !== "run" || this.sweep.noise === null) return;
-    const line = Math.round(between(this.fixed === null ? this.sweep.noise + this.margin : Math.max(this.fixed, this.lowest), LIVE_LINES));
+    const line = Math.round(between(this.fixed !== null ? Math.max(this.fixed, this.lowest) : this.sweep.noise + this.margin, LIVE_LINES));
+    if (this.list) return this.setLines(line, now);
     if (!now && this.line !== null && Math.abs(line - this.line) < 2) return;
     this.line = line;
-    link.sendApp(KSCOPE.rule(Math.max(line, KSCOPE_LINE), true, CARRY_ON, this.offset));
+    link.sendApp(KSCOPE.rule(Math.max(line, KSCOPE_LINE), true, KEEP_ON, this.offset));
+    showSquelch();
+    this.draw();
+  },
+
+  // The same for channels: each has its own line, by its place in the sweep.
+  setLines(line, now) {
+    const { sweep } = this, first = !this.told.length, changed = new Set();
+    sweep.channels.forEach(({ units }, k) => {
+      const wanted = this.barred(units) ? CHANNEL_SKIPPED : between(Math.round(line + sweep.apart(units)) + 160, [1, CHANNEL_SKIPPED - 1]), was = this.told[k];
+      if (was === wanted || (!now && was !== undefined && was !== CHANNEL_SKIPPED && wanted !== CHANNEL_SKIPPED && Math.abs(was - wanted) < 2)) return;
+      this.told[k] = wanted;
+      changed.add(Math.floor(k / LINES_AT_ONCE));
+    });
+    const rule = KSCOPE.rule(Math.max(line, KSCOPE_LINE), true, KEEP_ON, this.offset), frames = [...changed].map(n => KSCOPE.lines(n * LINES_AT_ONCE, this.told.slice(n * LINES_AT_ONCE, (n + 1) * LINES_AT_ONCE)));
+    this.line = line;
+    if (first || now || frames.length) sendInTurn([...frames, rule], () => this.sweep === sweep && this.on);
     showSquelch();
     this.draw();
   },
@@ -257,14 +351,16 @@ const live = {
     if (!this.on) return;
     if (this.phase === "measure") return this.measured(app);
     if (!app.listening) {
-      if (this.current !== null && !((this.wanted !== null || this.found) && performance.now() - sound.startedAt < 1000)) { this.wanted = null; this.leave(); }
+      if (this.current !== null && !((this.wanted !== null || this.found?.asked) && performance.now() - sound.startedAt < 1000)) { this.wanted = null; this.leave(); }
       return;
     }
     if (this.phase !== "run") return;  // from before it was started again
+    if (this.current === null && this.left?.units === app.units && performance.now() - this.left.at < LEFT_MS) return;
     if (app.units !== this.current) this.arrive(app.units);
     const at = this.sweep.place(app.units);
-    if (app.level !== null && at >= 0 && at < this.sweep.count) this.sweep.levels[at] = Math.max(app.level - this.offset, this.sweep.noise ?? -160);
-    if (this.sweep.noise !== null && this.open) noteCall(app.units, Math.max(PAST_LEAST, app.level - this.offset - this.sweep.noise));
+    const level = app.level === null ? null : app.level - this.offset - this.sweep.apart(app.units);  // as in a sweep
+    if (level !== null && at >= 0 && at < this.sweep.count) this.sweep.levels[at] = Math.max(level, this.sweep.noise ?? -160);
+    if (this.sweep.noise !== null && this.open) noteCall(app.units, Math.max(PAST_LEAST, level - this.sweep.noise));
     if (this.found) this.checkFound();
     if (this.current !== null) this.checkStatic(app);
     if (this.current === null) return;
@@ -275,9 +371,14 @@ const live = {
 
   arrive(units) {
     this.current = units;
-    const { mode } = this.band;
-    this.muted = this.wanted === null && !!lockoutFor(units, this.stepUnits);
+    const mode = this.modeAt(units);
+    this.muted = this.wanted === null && this.barred(units);
     if (this.muted) return link.sendApp(KSCOPE.skip());
+    if (this.wanted === null) this.found ??= { at: performance.now(), heard: false, got: [], asked: false };
+    if (this.list?.mode === "AUTO" && mode === "AM" && units > CIVIL_AIR_END && this.wanted === null) {  // there KScope chooses FM by itself
+      this.found.asked = true;
+      link.sendApp(KSCOPE.listen(units, true));
+    }
     Object.assign(sound, { on: true, units, lastAt: performance.now(), startedAt: performance.now(), lost: 0 });
     if (!sound.byHand) sound.mode = mode;
     if (document.activeElement !== $("soundMhz")) $("soundMhz").value = soundMhz(units);
@@ -306,7 +407,10 @@ const live = {
     this.show();
   },
 
-  skipped(units) { this.skips.add(units); },
+  skipped(units) {
+    this.skips.add(units);
+    if (this.list) this.told[this.sweep.place(units)] = CHANNEL_SKIPPED;
+  },
 
   // ---- What the user does ----
 
@@ -319,7 +423,7 @@ const live = {
     sound.byHand = byHand;
     sound.startedAt = performance.now();
     this.current = null;
-    if (!byHand) link.sendApp(KSCOPE.receiver(...this.receiver), KSCOPE.listen(units, this.band.mode === "AM"));
+    if (!byHand) link.sendApp(KSCOPE.receiver(...this.receiver), KSCOPE.listen(units, this.modeAt(units) === "AM"));
     this.arrive(units);
   },
 
@@ -336,7 +440,7 @@ const live = {
   // Listens there for a moment, and then sweeps, unless the user does something first.
   visit(units) {
     this.stay(units);
-    this.visiting = setTimeout(() => this.start(), VISIT_MS);
+    this.visiting = setTimeout(() => this.again(), VISIT_MS);
     showNames();
     this.show();
   },
@@ -347,7 +451,7 @@ const live = {
   },
 
   back() {
-    if (!this.on || this.line === null) return this.start();  // or the noise isn't known yet
+    if (!this.on || this.line === null) return this.again();  // or the noise isn't known yet
     this.wanted = null;
     this.leave();
     link.sendApp(KSCOPE.resume());
@@ -363,7 +467,7 @@ const live = {
   // The lockouts have changed: leave a frequency that is now locked, and let the radio stop again on the others.
   locks() {
     for (const units of [...this.skips]) {
-      if (lockoutFor(units, 0)) continue;
+      if (lockoutFor(units, 0) || this.barred(units)) continue;
       this.skips.delete(units);
       link.sendApp(KSCOPE.unskip(units));
     }
@@ -372,6 +476,14 @@ const live = {
       this.leave();
       link.sendApp(KSCOPE.skip());
     }
+    if (this.on && this.list) this.setLine();
+  },
+
+  // Stays on the next channel of the list.
+  stepChannel(way) {
+    const { count } = this.sweep, from = this.current ?? heard?.units, at = this.sweep.place(from), units = this.sweep.units(at < 0 ? 0 : (at + way + count) % count);
+    this.stay(units);
+    return `${channelName(units)}, ${soundMhz(units)} MHz`;
   },
 
   // An FM broadcast station, in units of 0.1 MHz. The radio has a second receiver for those, and doesn't sweep meanwhile.
@@ -396,6 +508,7 @@ const live = {
   async openBand(band) {
     const { from, count, step, mode, listen } = band;
     const squelch = band.live ?? { auto: false, level: OPENING_LINE };
+    this.list = null;
     Object.assign(this, { fixed: null, opening: squelch.auto ? null : squelch });
     if (squelch.auto) this.margin = between(squelch.margin, LIVE_MARGINS);
     const range = this.start({ first: Math.round(Number(from) * 1e5), count, step, mode, listen });
@@ -408,6 +521,7 @@ const live = {
   },
 
   async readBand() {
+    if (this.list) throw new Error("Your channels are saved in the radio already. A favourite is for a band: click Spectrum with PC Sound first");
     if (!this.band) throw new Error("There is no band to save yet");
     const { first, count, step, mode, listen } = this.band;
     if (!SPECTRUM_COUNTS.includes(count)) throw new Error("A favourite can have up to 128 steps, because the radio's own spectrum can't show more. Click − at the top left first");
@@ -437,6 +551,29 @@ const live = {
   },
 
   async nudge(what, by) {
+    if (this.list) {
+      const { current } = this;
+      let text;
+      if (what === "mode") {
+        const modes = ["AUTO", ...Object.keys(LIVE_FILTERS)];
+        this.list.mode = modes[(modes.indexOf(this.list.mode) + 1) % modes.length];
+        text = this.list.mode === "AUTO" ? "Auto: AM on the aircraft bands, FM on the others" : `${this.list.mode} on all of these channels`;
+      } else {
+        if (this.list.mode === "USB") return "USB is always 6.25k here";
+        const values = Object.keys(LIVE_FILTERS.FM).sort((a, b) => a - b), wanted = values[values.indexOf(this.width) + by];
+        if (!wanted) return `${this.width}k is the ${by < 0 ? "narrowest" : "widest"}`;
+        this.list.listen = wanted;
+        text = `${wanted}k bandwidth`;
+      }
+      if (current === null) this.startChannels();
+      else if (this.staying) this.stay(current);
+      else {  // the signal it is on now goes on, another way
+        this.found = { at: performance.now(), heard: !!this.found?.heard, got: [], asked: true };
+        link.sendApp(KSCOPE.receiver(...this.receiver), KSCOPE.listen(current, this.modeAt(current) === "AM"));
+        this.arrive(current);
+      }
+      return text;
+    }
     this.needBand();
     const band = { ...this.band }, staying = this.staying ? this.current : null;
     let text;
@@ -467,8 +604,8 @@ const live = {
       setPanelSquelch(sound.squelch + by);
       return sound.squelch <= SQUELCH_OPEN ? "Squelch off" : `Squelch ${sound.squelch} dBm`;
     }
-    this.needBand();
-    this.opening = null;
+    this.needSweep();
+    if (!this.list) this.opening = null;
     if (this.fixed !== null) this.setFixed(this.fixed + by); else this.margin = between(this.margin + by, LIVE_MARGINS);
     this.setLine(true);
     this.remember();
@@ -481,7 +618,7 @@ const live = {
 
   // Automatic follows the noise; manual leaves the line where it is.
   async squelchMode() {
-    this.needBand();
+    this.needSweep();
     if (this.fixed !== null) this.fixed = null;
     else if (this.line === null) throw new Error("The noise isn't known yet, so wait a moment");
     else this.fixed = this.line;
@@ -492,8 +629,8 @@ const live = {
 
   // The radio's three names for how far automatic stays above the noise, in turn. From manual it first goes back to automatic.
   async nextSense() {
-    this.needBand();
-    this.opening = null;
+    this.needSweep();
+    if (!this.list) this.opening = null;
     if (this.fixed !== null) this.fixed = null;
     else this.margin = Object.values(SENSE_DB).find(db => db < this.margin) ?? SENSE_DB.WEAK;
     this.setLine(true);
@@ -514,15 +651,22 @@ const live = {
 
   squelchText() {
     if (this.fixed === null) return `Automatic squelch${senseName(this.margin)}, ${this.margin} dB above the noise${this.margin === LIVE_MARGINS[0] ? ", the lowest" : ""}`;
-    return `Manual squelch, ${this.fixed + this.offset} dBm${this.fixed <= this.lowest ? ", just above the noise" : ""}`;
+    return `Manual squelch, ${this.heardLine} dBm${this.fixed <= this.lowest ? ", just above the noise" : ""}`;
   },
 
-  needBand() { if (!this.band) throw new Error("Click one of your favourite bands first"); },
+  needBand() {
+    if (this.list) throw new Error("That is for a band. Click Spectrum with PC Sound first");
+    this.needSweep();
+  },
+  needSweep() { if (!this.band && !this.list) throw new Error("Click one of your favourite bands first"); },
 
   // ---- On the page ----
 
   // What the panels say. Called whenever something other than the levels has changed.
   show() {
+    $("screenBox").classList.toggle("channels", !!this.list);
+    showGroups();
+    showSkip();
     showSound();
     this.draw();
   },
@@ -530,10 +674,12 @@ const live = {
   // KScope has come or gone.
   changed() {
     this.skips.clear();
-    Object.assign(this, { opening: link.app ? { level: OPENING_LINE } : null, fixed: null });
-    if (!link.app) this.halt();
+    Object.assign(this, { opening: link.app ? { level: OPENING_LINE } : null, fixedLines: { band: null, channels: null }, overNoise: null });
+    if (!link.app) { this.halt(); this.list = null; $("screenBox").classList.remove("channels"); showGroups(); }
     $("screen").hidden = !!link.app;
     $("live").hidden = !link.app;
+    $("skip").hidden = !link.app;
+    showSkip();
     for (const id of ["names", "controls", "moveUp", "moveDown"]) $(id).hidden = !link.app;
     if (link.app && heard) { heard.now = false; showNames(); }
     showBands();
@@ -554,6 +700,17 @@ try {
   if (Number.isInteger(margin)) live.margin = between(margin, LIVE_MARGINS);
   if (Number.isFinite(band?.first) && LIVE_COUNTS.includes(band.count) && SPECTRUM_STEPS.includes(band.step) && LIVE_FILTERS[band.mode] && ["25", "12.5", "6.25"].includes(band.listen)) live.band = live.fit(band);
 } catch {}  // what was stored can't be read
+
+function showSkip() {
+  $("skip").classList.toggle("waiting", live.current === null);
+  $("skip").disabled = live.current === null;
+}
+$("skip").addEventListener("click", async event => {
+  event.currentTarget.blur();
+  const { ok, text } = await runLive(() => live.pass());
+  sayQuick(text, ok);
+  $("quickDetails").hidden = true;
+});
 
 // Runs a button's action like Tuner.run.
 async function runLive(action) {
@@ -619,6 +776,7 @@ function noteCall(units, over) {
 // The same name as under the screen.
 const liveNamed = {};
 function liveName(units, mode, step) {
+  if (live.list && channelName(units)) return channelName(units);
   const key = [units, mode, step, heard?.units === units].join();
   if (liveNamed.key !== key) Object.assign(liveNamed, { key, name: whoIsOn(units, mode, step) });
   return liveNamed.name;
@@ -685,7 +843,7 @@ function drawPast(ctx, { band, unitX, unitY, place, dim, bright }) {
     const middle = between((y(from) + y(to)) / 2 / unitY, [fall + 1.3, end - 1.3]), right = x < WIDTH - 22, left = right ? x + 1.4 : x - 13.4;
     if (taken.some(other => Math.abs(other.middle - middle) < 2.6 && Math.abs(other.left - left) < 13)) continue;
     taken.push({ middle, left });
-    bright((units / 1e5).toFixed(3), left, middle - 1.1, 12, right ? "left" : "right");
+    bright((live.list && channelName(units)) || (units / 1e5).toFixed(3), left, middle - 1.1, 12, right ? "left" : "right");
   }
   ctx.fillStyle = "rgba(255, 255, 255, .2)";
   const minutes = PAST_MS / 60000;
@@ -705,7 +863,8 @@ function placeLive(unitX, unitY, dpr) {
 }
 
 // In the radio's own places, so that the buttons beside the screen stand by the settings they change.
-function drawLive(canvas, { band, sweep, on, phase, current, staying, line, offset, margin, fixed, jump, pointer }) {
+function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line, heardLine, margin, fixed, jump, pointer }) {
+  if (list) band = { first: `channels ${list.channels.map(c => c.units).join()}`, count: sweep.count, step: "8.33" };  // for the waterfall, which is drawn again when this changes
   const ctx = canvas.getContext("2d"), unitX = canvas.width / WIDTH, unitY = canvas.height / HEIGHT, { top, bottom, end } = LIVE_GRAPH;
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -716,22 +875,23 @@ function drawLive(canvas, { band, sweep, on, phase, current, staying, line, offs
     texts.push({ text, x, y: y + (full - cap) / 2, width, cap, align, weight });  // the middle stays beside its buttons
   };
   const finish = () => { ctx.fillStyle = INK; drawText(ctx, texts, unitX, unitY); };
-  if (!band || !sweep) {
+  if ((!band && !list) || !sweep) {
     write(band ? `Click Sweep to start ${live.range(band)} MHz` : "Click one of your favourite bands to start", 4, 29, 120, 4, "centre");
     return finish();
   }
   const { count, levels, noise } = sweep, mhz = units => (units / 1e5).toFixed(3);
   const loudest = sweep.strongest(count >> 1, count), listening = current !== null;
-  write(fixed !== null ? `M ${line + offset} dBm` : `A${senseName(margin, ":")} ${margin} dB`, 0.5, 1.4, 40, 4.4);
+  write(fixed !== null ? `M ${heardLine} dBm` : `A${senseName(margin, ":")} ${margin} dB`, 0.5, 1.4, 40, 4.4);
   write(!on ? "STOPPED" : phase !== "run" ? "MEASURING NOISE" : staying ? "HOLD" : listening ? "LISTENING" : "SWEEPING", 77, 1.4, 50, 4.4, "right");
-  write(`${count}x`, 0.5, 9, 28, 4.4);
-  write(`${Number(band.step)}k`, 0.5, 15, 28, 4.4);
-  write(band.mode, 99, 9, 28, 4.4, "right");
+  write(list ? `${count} CH` : `${count}x`, 0.5, 9, 28, 4.4);
+  if (!list) write(`${Number(band.step)}k`, 0.5, 15, 28, 4.4);
+  write(!list ? band.mode : list.mode !== "AUTO" ? list.mode : listening ? `AUTO ${live.modeAt(current)}` : "AUTO", 99, 9, 28, 4.4, "right");
   write(`${Number(live.width)}k`, 99, 15, 28, 4.4, "right");
   const shown = listening ? current : loudest !== null && noise !== null && levels[loudest] >= (line ?? noise + margin) ? sweep.units(loudest) : null;
+  const modeThere = units => list ? live.modeAt(units) : band.mode;
   if (shown !== null) {
     write((shown / 1e5).toFixed(5), 32, 8.6, 64, 6.6, "centre", 700);
-    write(liveName(shown, band.mode, sweep.step), 20, 15, 88, 4.4, "centre");
+    write(liveName(shown, modeThere(shown), sweep.step), 20, 15, 88, 4.4, "centre");
   }
   // The same meter as on the radio's own spectrum.
   const { text: strengthText, bars } = live.open ? strengthOf(link.app.level ?? -160) : { text: "S–", bars: 0 };
@@ -745,7 +905,15 @@ function drawLive(canvas, { band, sweep, on, phase, current, staying, line, offs
     const low = noise - 6, y = level => (bottom - between((level - low) / (live.scale - low), [0, 1]) * (bottom - top)) * unitY;
     const x = k => (k + 0.5) * canvas.width / count;
     const points = levels.map((level, k) => level === null ? null : [x(k), y(level)]).filter(Boolean);
-    if (points.length > 1) {
+    if (list) {
+      // Channels aren't beside each other on the air, so each has its own bar.
+      const wide = Math.min(canvas.width / count, 5 * unitX);
+      levels.forEach((level, k) => {
+        if (level === null) return;
+        ctx.fillStyle = line !== null && level >= line ? TRACE_COLOUR : "rgba(56, 182, 255, .4)";
+        ctx.fillRect(x(k) - wide * 0.38, y(level), wide * 0.76, bottom * unitY - y(level));
+      });
+    } else if (points.length > 1) {
       const path = () => {
         ctx.moveTo(...points[0]);
         if (count <= 128) curveThrough(ctx, points); else for (const p of points) ctx.lineTo(...p);
@@ -777,7 +945,7 @@ function drawLive(canvas, { band, sweep, on, phase, current, staying, line, offs
       ctx.setLineDash([]);
     };
     const dims = [];
-    drawPast(ctx, { band, unitX, unitY, place: units => ((units - band.first) / (sweep.step === 833 ? 2500 / 3 : sweep.step) + 0.5) * canvas.width / count,
+    drawPast(ctx, { band, unitX, unitY, place: units => list ? (sweep.place(units) + 0.5) * canvas.width / count : ((units - band.first) / (sweep.step === 833 ? 2500 / 3 : sweep.step) + 0.5) * canvas.width / count,
       dim: (text, y) => dims.push({ text, x: 107, y, width: 20, cap: Math.max(1.3, Math.min(2, least)), align: "right", weight: 600 }),
       bright: (text, x, y, width, align) => write(text, x, y, width, 2.2, align) });
     ctx.fillStyle = "rgba(255, 255, 255, .55)";
@@ -786,10 +954,16 @@ function drawLive(canvas, { band, sweep, on, phase, current, staying, line, offs
     stroke(INK, 0.4, [], 0, bottom * unitY + 0.3 * unitY, canvas.width, bottom * unitY + 0.3 * unitY);
     if (listening) { const at = x(sweep.place(current)); stroke(MARKER_COLOUR, 0.4, [], at, top * unitY, at, bottom * unitY); }  // not over the waterfall, which has its colour there
     if (pointer !== null) {
-      const at = sweep.signalAt(Math.floor(pointer * count), clickReach(count)), units = sweep.units(at), name = liveName(units, band.mode, sweep.step);
+      const at = sweep.signalAt(Math.floor(pointer * count), list ? 0 : clickReach(count)), units = sweep.units(at), name = liveName(units, modeThere(units), sweep.step);
       stroke("rgba(255, 255, 255, .6)", 0.25, [], x(at), top * unitY, x(at), end * unitY);
       if (units !== shown) write(`${mhz(units)}  ${name}`.slice(0, 44), 1, 21.5, 126, 3.4, at < count / 2 ? "right" : "left");
     }
+  }
+  if (list) {
+    const number = k => `CH ${list.channels[k].number + 1}`;
+    write(number(0), 0.5, 57.2, 34, 4.6);
+    write(number(count - 1), 93.5, 57.2, 34, 4.6, "right");
+    return finish();
   }
   const width = count * Number(band.step) * 100;
   write(mhz(band.first), 0.5, 57.2, 34, 4.6);
@@ -806,8 +980,8 @@ const pointerPart = event => {
 };
 $("live").addEventListener("click", event => {
   const { sweep, on } = live;
-  if (!sweep || !on) return live.band && link.app && runLive(() => live.start());
-  const at = Math.floor(pointerPart(event) * sweep.count), units = sweep.units(sweep.signalAt(at, clickReach(sweep.count)));
+  if (!sweep || !on) return (live.band || live.list) && link.app && runLive(() => live.again());
+  const at = Math.floor(pointerPart(event) * sweep.count), units = sweep.units(sweep.signalAt(at, live.list ? 0 : clickReach(sweep.count)));
   if (kscopeTunes(units)) live.stay(units);
 });
 $("live").addEventListener("pointermove", event => { live.pointer = pointerPart(event); live.draw(); });

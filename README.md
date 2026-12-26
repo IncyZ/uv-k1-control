@@ -15,6 +15,7 @@ Click a button for a band, a squelch level or an FM station, and the page presse
 
 - **Plays the radio's sound on your computer** over the same USB-C cable, with no audio cable.
 - **Live spectrum and waterfall:** it sweeps a band, stops when somebody talks, plays them and says who is listed there. The waterfall shows the last 3 minutes, coloured by strength.
+- **Scans your saved channels** in the same way, with their names.
 - **Activity log:** notes every signal with its time, frequency, name and length, and records each one. Leave it running and play what you missed.
 - Reads text messages from aircraft (ACARS) and says in plain words what is in many of them. Also reads Morse, and amateur packet radio such as APRS.
 - Shows the radio's own screen live, large and smooth.

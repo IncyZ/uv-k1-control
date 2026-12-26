@@ -58,7 +58,8 @@ function draw() {
   const full = isFull();
   const top = box.getBoundingClientRect().top + window.scrollY;
   const roomX = (box.clientWidth - 2 * FRAME) * dpr, below = full ? 0 : top + 20 + Math.min(NAMES_ROOM, window.innerHeight / 4);
-  const roomY = Math.max(200, window.innerHeight - 2 * FRAME - below) * dpr;
+  const groups = !full && $("groups").offsetHeight;  // the buttons for a sweep of channels
+  const roomY = Math.max(200, window.innerHeight - 2 * FRAME - below - (groups ? groups + 12 : 0)) * dpr;
   const largest = Math.max(1, Math.floor(Math.min(roomX / WIDTH, roomY * 6 / (HEIGHT * 7))));
   const withControls = Math.floor((roomX - 2 * SIDE_TIGHT * dpr) / WIDTH);
   const fits = Math.round(withControls * 7 / 6) / dpr >= LOWEST_DOT;

@@ -95,7 +95,7 @@ function checkJumpSpot(screen) {
 const CONTROLS = [
   ["count", "Steps shown", "left", 11.5, ["−", -1, "Fewer steps: a narrower view"], ["+", 1, "More steps: a wider view"]],
   ["step", "Step size", "left", 17.5, ["−", -1, "Smaller steps: a narrower, finer view"], ["+", 1, "Bigger steps: a wider, coarser view"]],
-  ["mode", "FM / AM", "right", 11.5, ["Mode", 1, "FM, AM and USB in turn"]],
+  ["mode", "FM / AM", "right", 11.5, ["Mode", 1, "FM, AM and USB in turn. For your channels also Auto: AM on the aircraft bands, FM on the others"]],
   ["listen", "Bandwidth", "right", 17.5, ["−", -1, "Narrower listening bandwidth"], ["+", 1, "Wider listening bandwidth"]],
   ["auto", "Squelch", "left", 3.5, ["A / M", 1, "Automatic or manual squelch"], ["W / N / S", 1, "Automatic squelch: WEAK, NORM and STRG in turn. WEAK keeps the line furthest above the noise, STRG closest", "sense"]],
   ["squelch", "Squelch 1 dB", "left", 25, ["▼", -1, "Squelch line 1 dB down. In automatic: closer to the noise"], ["▲", 1, "Squelch line 1 dB up. In automatic: further above the noise"]],

@@ -82,7 +82,7 @@ const logLength = seconds => `${Math.floor(Math.round(seconds) / 60)}:${String(M
 
 function whoIsOn(units, mode, step) {
   const names = heard?.units === units ? heard.stations : mergeSites(stationsOn(units, mode, step));
-  return names[0]?.name ?? ukUse(units, step)?.name ?? "";
+  return names[0]?.name ?? (channelName(units) || null) ?? ukUse(units, step)?.name ?? "";
 }
 
 async function keepCall({ sound: samples, ...call }) {

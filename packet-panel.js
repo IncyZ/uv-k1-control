@@ -52,7 +52,8 @@ function showPackets() {
 // The one in the list for a frequency, if there is one.
 const messagesOn = units => [...$("packetWhere").options].find(o => o.value && Math.abs(readMhz(o.value) - units) < 100);
 function showRead() {
-  $("readHere").hidden = !heard;
+  $("readHere").classList.toggle("waiting", !heard);
+  if (!heard) return;
   $("readHere").textContent = packets ? "Stop decoding" : "Decode message";
   $("readHere").classList.toggle("on", !!packets);
   $("readHere").title = packets ? "Stops the Message decoder" : "Stays here and turns the bursts of noise into words, in the Message decoder on the right";
@@ -294,7 +295,7 @@ function endPackets() {
   rememberSound();
   packets.kept = { count: 0 };
   packets = null;
-  if (live.on) followMode(live.band);
+  if (live.on && !live.list) followMode(live.band);
 }
 
 function stopPackets(text = "", problem = false) {

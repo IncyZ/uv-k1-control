@@ -420,7 +420,7 @@ function askScanAll(reset = false) {
 
 const FM_BUTTONS = {
   fmPower: () => useFm(fmShown ? "Turn off" : "Turn on", async () => {
-    if (link.app) { if (fmShown) live.start(); else await stepFmList(true); return ""; }
+    if (link.app) { if (fmShown) live.again(); else await stepFmList(true); return ""; }
     if (fmShown) { await quick.main(); return "FM radio off"; }
     await fm.open();
     return "FM radio on";

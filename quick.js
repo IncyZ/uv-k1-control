@@ -608,6 +608,7 @@ const QUICK_BUTTONS = [
   ["Swap A / B", "hold 2", "Moves the arrow to the other one", q => q.swap()],
   ["Scan", "hold *", "Starts scanning, or stops it", q => q.scan()],
   ["Lock keys", "hold F", "Locks the radio's keys, or unlocks them", q => q.lock()],
+  ["Scan my channels", "with PC Sound", "Sweeps the channels saved in the radio, and plays what it hears on this computer. AM on the aircraft bands, FM on the others. Needs the KScope-PC app on the radio", q => openChannels(q)],
   ["Find signal", "F 4", "Finds the frequency of a strong signal close by", q => q.finder()],
   ["Squelch −", "F ▼", "Lets weaker signals through. On the spectrum it lowers the yellow line", q => q.squelch(false)],
   ["Squelch +", "F ▲", "Blocks more noise. On the spectrum it raises the yellow line", q => q.squelch(true)],

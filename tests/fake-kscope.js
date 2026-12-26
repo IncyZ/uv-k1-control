@@ -7,13 +7,15 @@ class FakeKscopePort {
   constructor({ program = "screen", sound = "VVV DE TEST TEST", level = -70 } = {}) {
     // Sweeps: { frequency in units of 10 Hz: level while listening }, over a noise of -120 dBm. In a sweep it reads 15 dB less.
     this.signals = {};
+    this.channels = [];  // the saved ones: { number (from 0), units, name }
+    this.floors = {};    // frequency -> how much more noise there is than elsewhere
     this.floor = -120;  // the noise
     Object.assign(this, { program, level, text: sound, log: [], isOpen: false, opened: 0 });
     this.reset();
   }
 
   reset() {
-    Object.assign(this, { mode: 0, units: 0, config: 0, speaker: 0, receiver: [0, 0, 0], number: 0, sent: 0, first: true, rx: [], heardAt: 0, back: 0, stay: 0, fm: 0, sweep: null, rule: null, skip: new Set(), due: 0, last: 0, budget: 0, whole: true });
+    Object.assign(this, { mode: 0, units: 0, config: 0, speaker: 0, receiver: [0, 0, 0], number: 0, sent: 0, first: true, rx: [], heardAt: 0, back: 0, stay: 0, fm: 0, sweep: null, rule: null, skip: new Set(), ticked: new Uint8Array(128), lines: new Uint8Array(1024), due: 0, last: 0, budget: 0, whole: true });
   }
 
   getInfo() { return { usbVendorId: 0x36B7, usbProductId: 1 }; }
@@ -82,9 +84,22 @@ class FakeKscopePort {
     if (type === 1) this.state();
     else if (type === 8) { this.fm = 0; if (this.mode !== 3) this.back = this.mode; this.stay = 1; this.units = (p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24) >>> 0; this.mode = 3; this.restart(); this.state(); }
     else if (type === 2) { this.sweep = { first: (p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24) >>> 0, step: p[4] | p[5] << 8, count: p[6] | p[7] << 8, at: 0 }; this.mode = 1; this.state(); }
+    else if (type === 6) {
+      for (const { number, units, name, list = 0 } of this.channels) this.send(kscopeFrame(0x83, number & 255, number >> 8, list, 0, ...fourBytes(units), ...[...name.padEnd(11, "\0")].map(c => c.charCodeAt(0)), 0));
+      this.send(kscopeFrame(0x87, 1, 65, 0, 0, 0));
+      this.send(kscopeFrame(0x86));
+    }
+    else if (type === 4) this.ticked.set(p.slice(1), p[0]);
+    else if (type === 15) this.lines.set(p.slice(2), p[0] | p[1] << 8);
+    else if (type === 5) {
+      const list = this.channels.filter(({ number }) => this.ticked[number >> 3] >> (number & 7) & 1);
+      this.sweep = { list: [...list.filter(c => c.units < 28000000), ...list.filter(c => c.units >= 28000000)], count: Math.min(p[1] | p[2] << 8, list.length), at: 0 };
+      this.mode = 2;
+      this.state();
+    }
     else if (type === 7) this.rule = { line: p[0] << 24 >> 24, stop: p[1] === 0, wait: p[2] * 100, offset: p[3] };
     else if (type === 9) { if (this.mode === 3) this.off(); }
-    else if (type === 10) { if (this.mode === 3) { this.skip.add(this.units); this.send(kscopeFrame(0x88, ...fourBytes(this.units))); this.off(); } }
+    else if (type === 10) { if (this.mode === 3) { if (this.back === 2) this.sweep.list.forEach((c, i) => { if (c.units === this.units) this.lines[i] = 255; }); else this.skip.add(this.units); this.send(kscopeFrame(0x88, ...fourBytes(this.units))); this.off(); } }
     else if (type === 17) this.skip.delete((p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24) >>> 0);
     else if (type === 21) { this.fm = p[0] | p[1] << 8; this.restart(); this.state(); }
     else if (type === 24 && this.closes) { this.reset(); this.program = this.closes; }  // what it shows then
@@ -100,23 +115,23 @@ class FakeKscopePort {
   // more: dB that it reads more while listening than it did.
   heard(units) { return (this.mode === 3 && this.more || 0) + this.level_(units); }
 
-  level_(units) { return this.steady && this.stay ? this.level : this.signals[units] ?? (Object.keys(this.signals).length || this.back ? this.floor + Math.round(Math.random() * 2) : this.level); }
+  level_(units) { return this.steady && this.stay ? this.level : this.signals[units] ?? (Object.keys(this.signals).length || this.back ? this.floor + (this.floors[units] ?? 0) + Math.round(Math.random() * 2) : this.level); }
 
   // 800 steps a second, in four passes if there are more than 128, as KScope does.
   sweepOn(now) {
-    const { sweep, rule } = this, stride = sweep.count > 128 ? 4 : 1;
+    const { sweep, rule } = this, { list } = sweep, stride = !list && sweep.count > 128 ? 4 : 1;
     for (let left = Math.min(200, Math.round((now - this.last) * 0.8)), levels = [], from = null; left > 0; left--) {
       const passes = [];
       for (let phase = 0; phase < stride; phase++) for (let k = phase; k < sweep.count; k += stride) passes.push(k);
-      const k = passes[sweep.at], units = sweep.first + (sweep.step === 833 ? Math.floor((2500 * k + 1) / 3) : k * sweep.step);
+      const k = passes[sweep.at], units = list ? list[k].units : sweep.first + (sweep.step === 833 ? Math.floor((2500 * k + 1) / 3) : k * sweep.step);
       const level = this.heard(units) - 15 - (this.signals[units] ? 0 : Math.round(Math.random() * 4));
       from ??= k;
       levels.push(level + 160);
       sweep.at = (sweep.at + 1) % sweep.count;
-      const flush = end => { this.send(kscopeFrame(0x82, (stride === 4 ? 0x20 : 0) | (end ? 0x40 : 0), from & 255, from >> 8, levels.length, ...levels)); levels = []; from = null; };
-      const stops = rule?.stop && level >= rule.line && !this.skip.has(units);
+      const flush = end => { this.send(kscopeFrame(0x82, (list ? 1 : 0) | (stride === 4 ? 0x20 : 0) | (end ? 0x40 : 0), from & 255, from >> 8, levels.length, ...levels)); levels = []; from = null; };
+      const line = list && this.lines[k] ? this.lines[k] - 160 : rule?.line, stops = rule?.stop && level >= line && !(list && this.lines[k] === 255) && !this.skip.has(units);
       if (levels.length === 48 || left === 1 || stops || sweep.at === 0 || passes[sweep.at] < k) flush(sweep.at === 0);
-      if (stops) { Object.assign(this, { back: 1, mode: 3, units, stay: 0, quiet: now }); this.restart(); return this.state(); }
+      if (stops) { Object.assign(this, { back: this.mode, mode: 3, units, stay: 0, quiet: now, stopLine: line }); this.restart(); return this.state(); }
     }
   }
 
@@ -170,11 +185,11 @@ class FakeKscopePort {
     if (this.program !== "kscope") return;
     const now = performance.now();
     if (now - this.heardAt > 5000) this.mode = 0;  // nobody there
-    if (this.mode === 1) this.sweepOn(now);
+    if (this.mode === 1 || this.mode === 2) this.sweepOn(now);
     this.last = now;
     if (this.mode === 3 && this.back && !this.stay) {
-      if (this.heard(this.units) >= this.rule.line + this.rule.offset) this.quiet = now;
-      else if (now - this.quiet > this.rule.wait) this.off();
+      if (this.heard(this.units) >= (this.stopLine ?? this.rule.line) + this.rule.offset) this.quiet = now;
+      else if (this.rule.wait < 25500 && now - this.quiet > this.rule.wait) this.off();
     }
     if (this.mode !== 3 && !this.fm) return;
     if (now - (this.told ?? 0) > 200) { this.told = now; this.state(); }

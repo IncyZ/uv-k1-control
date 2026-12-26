@@ -11,14 +11,21 @@ const needsBand = () => { if (!live.band) throw new Error("Click one of your fav
 // What the quick buttons with the same names do here.
 const LIVE_QUICK = {
   "Spectrum with PC Sound": sweepLive,
-  "Scan": sweepLive,
+  "Scan my channels": scanChannels,
+  "Scan": () => live.list ? sweepChannels() : sweepLive(),
   "Squelch −": () => moveLiveSquelch(-1),
   "Squelch +": () => moveLiveSquelch(1),
 };
 
+function sweepChannels() {
+  live.back();
+  return `Sweeping ${live.what}`;
+}
+
 function sweepLive() {
   needsBand();
-  if (!live.on || live.current !== null) live.back();
+  if (live.list) live.start();
+  else if (!live.on || live.current !== null) live.back();
   return `Sweeping ${live.range()} MHz`;
 }
 
@@ -75,6 +82,11 @@ async function listenTo(units) {
 // The next FM station, the frequency listened to one step along, or the band by the ± value on the screen.
 async function stepLive(way) {
   if (link.app.fm) return stepFmList(way > 0);
+  if (live.list && live.on && !panelListens()) {
+    const { ok, text } = await runLive(() => live.stepChannel(way));
+    $("quickDetails").hidden = true;
+    return sayQuick(text, ok);
+  }
   if (panelListens() || live.staying) return listenTo(() => sound.units + way * (inAirband(sound.units) ? AIR_STEP : OTHER_STEP));
   const steps = [];
   const { ok, text } = await runLive(() => { needsBand(); steps.push(way * live.jump); return live.move(() => steps.shift() ?? 0); });

@@ -125,12 +125,13 @@ function showNames() {
   showLockouts();
   const mhz = (heard.units / 1e5).toFixed(5).replace(/00$/, "");
   const holding = link.app ? live.staying : !!hold?.active;
-  $("hold").hidden = false;
-  $("hold").textContent = holding ? "Back to spectrum" : "Hold";
-  $("hold").title = link.app ? (holding ? "Sweeps the band again" : "Stays on this frequency") : holding ? "Opens the spectrum as it was, and puts the main screen's frequency back" : "Stays on this frequency, on the radio's main screen";
+  $("hold").classList.remove("waiting");
+  $("hold").textContent = holding ? (live.list ? "Back to channels" : "Back to spectrum") : "Hold";
+  $("hold").title = link.app ? (holding ? live.list ? "Sweeps your channels again" : "Sweeps the band again" : "Stays on this frequency") : holding ? "Opens the spectrum as it was, and puts the main screen's frequency back" : "Stays on this frequency, on the radio's main screen";
   showRead();
-  const title = holding ? `Holding ${mhz} MHz` : heard.now ? `Listening to ${mhz} MHz`
-    : `Last heard: ${mhz} MHz at ${heard.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  const channel = link.app && channelName(heard.units), where = channel ? `${channel}, ${mhz}` : mhz;
+  const title = holding ? `Holding ${where} MHz` : heard.now ? `Listening to ${where} MHz`
+    : `Last heard: ${where} MHz at ${heard.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   const key = JSON.stringify([title, heard.now, heard.units, heard.mode]);
   if (key === shownNames) return;
   shownNames = key;

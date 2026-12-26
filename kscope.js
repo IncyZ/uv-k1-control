@@ -26,6 +26,12 @@ const KSCOPE = {
   range: (units, step, count, wait) => kscopeFrame(2, ...fourBytes(units), step & 255, step >> 8, count & 255, count >> 8, wait),
   // What a sweep stops on: levels from line (dBm) up, if stop. carryOn: tenths of a second it waits after the signal. offset: dB more that it reads while listening.
   rule: (line, stop, carryOn, offset) => kscopeFrame(7, line & 255, stop ? 0 : 2, carryOn, offset),
+  channels: () => kscopeFrame(6),  // it answers with the radio's saved channels
+  // A sweep of saved channels: first which ones (128 bytes, a bit for each, at most 64 at once), and then how many that are.
+  pickChannels: (at, bytes) => kscopeFrame(4, at, ...bytes),
+  startChannels: (wait, count, name) => kscopeFrame(5, wait, count & 255, count >> 8, 0, ...[...name.slice(0, 12)].map(c => c.charCodeAt(0))),
+  // For each its own line, by its place in the sweep: dBm + 160, or 255 not to stop there.
+  lines: (first, levels) => kscopeFrame(15, first & 255, first >> 8, ...levels),
   resume: () => kscopeFrame(9),   // sweep on
   skip: () => kscopeFrame(10),    // sweep on, and don't stop here again
   unskip: units => kscopeFrame(17, ...fourBytes(units)),
@@ -36,7 +42,8 @@ const KSCOPE = {
 const kscopeTunes = units => units >= KSCOPE_LOWEST && units <= KSCOPE_HIGHEST && !(units >= KSCOPE_GAP[0] && units < KSCOPE_GAP[1]);
 
 // Turns bytes from the radio into { state: { version, listening, units, level, fm } },
-// { points: { first, stride, levels, last } } (part of a sweep, in dBm), { skipped: units } and { sound: { rate, raw, samples, lost, start } }.
+// { points: { list, first, stride, levels, last } } (part of a sweep, in dBm; list: of saved channels),
+// { channel: { number, list, units, name } } (number from 0; list: 0 none, 1 to 24, 25 all), { channel: { listName: { list, name } } } and { channel: { end } } after the last, { skipped: units } and { sound: { rate, raw, samples, lost, start } }.
 class KscopeReader {
   constructor() {
     this.buffer = new Uint8Array(0);
@@ -71,8 +78,14 @@ class KscopeReader {
 
   message(type, p, found) {
     if (type === 0x82 && p.length >= 4 && p.length >= 4 + p[3]) {
-      found.push({ points: { first: p[1] | p[2] << 8, stride: p[0] & 0x20 ? 4 : 1, levels: Array.from(p.subarray(4, 4 + p[3]), v => v ? v - 160 : null), last: !!(p[0] & 0x40) } });
+      found.push({ points: { list: !!(p[0] & 1), first: p[1] | p[2] << 8, stride: p[0] & 0x20 ? 4 : 1, levels: Array.from(p.subarray(4, 4 + p[3]), v => v ? v - 160 : null), last: !!(p[0] & 0x40) } });
     }
+    if (type === 0x83 && p.length >= 19) {
+      const name = Array.from(p.subarray(8, 19));
+      found.push({ channel: { number: p[0] | p[1] << 8, list: p[2], units: (p[4] | p[5] << 8 | p[6] << 16 | p[7] << 24) >>> 0, name: String.fromCharCode(...name.slice(0, name.indexOf(0) < 0 ? 11 : name.indexOf(0))).trim() } });
+    }
+    if (type === 0x87 && p.length >= 5) found.push({ channel: { listName: { list: p[0], name: String.fromCharCode(...p.subarray(1, 5)).replace(/\0.*$/s, "").trim() } } });
+    if (type === 0x86) found.push({ channel: { end: true } });
     if (type === 0x88 && p.length >= 4) found.push({ skipped: (p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24) >>> 0 });
     if (type !== 0x84 || p.length < 9) return;
     const units = (p[2] | p[3] << 8 | p[4] << 16 | p[5] << 24) >>> 0;

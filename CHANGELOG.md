@@ -1,5 +1,12 @@
 # Changes
 
+## 0.4.4 (26 December 2026)
+
+- A new quick button, **Scan my channels**: sweeps the channels saved in your radio, plays what it hears on the computer and shows each channel's name. Every channel gets its own squelch line. Buttons under the screen choose a group: airband, civil, military, 2 metres, your own scan lists and more. Mode switches between automatic, FM, AM and USB
+- **Wait** in the Computer sound panel: how long it stays after a signal ends before it sweeps on, 1 to 15 seconds. It was always 2.5, and static could make it much longer. A false stop now ends after about a second
+- **Skip**, beside Hold: leaves a signal and sweeps on, and comes back there once it has ended
+- Decode message and Hold are always there under the spectrum, greyed until it has stopped on a signal
+
 ## 0.4.3 (26 December 2026)
 
 - A new quick button, **Key map**: what every key and menu number does, with your radio's own settings read from it at that moment. It can be printed
