@@ -18,7 +18,7 @@ const AMATEUR_NAME = /^((?:[GM][A-Z]?|2[A-Z])\d[A-Z]{2,4}(?:-\w+)?) (?:A|E|DMR|Y
 function plainName(name, units) {
   const amateur = name.match(AMATEUR_NAME);
   if (amateur) return amateur[1];
-  name = name.replace(/\b([a-z]{2,})( \1)+\b/gi, "$1");
+  name = name.replace(/\b([a-z]{2,})( \1)+\b/gi, "$1").replace(/\bHMCG MSI\b/, "Coastguard weather");
   const [end, mhz] = name.match(/ (\d+\.\d{2,5})$/) ?? [];
   return end && Math.abs(Number(mhz) - units / 1e5) < 0.02 ? name.slice(0, -end.length) : name;
 }
@@ -62,6 +62,25 @@ function mergeSites(stations) {
     if (merged.has(key)) merged.get(key).sites.push(station); else merged.set(key, { ...station, sites: [station] });
   }
   return [...merged.values()];
+}
+
+// Which of the stations on a frequency a saved channel is named after: the one with most of its words, of which a channel has room for the start only. Else the first.
+function stationOfChannel(channel, stations) {
+  const words = channel.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1);
+  const score = ({ name }) => { const own = name.toLowerCase().split(/[^a-z0-9]+/); return words.filter(w => own.some(o => o.startsWith(w.slice(0, 3)))).length; };
+  return stations.reduce((best, s) => best && score(best) >= score(s) ? best : s, null);
+}
+
+// What says most of a name in little room: "London Control (S34 Daventry N Low)" becomes "London S34 Daventry N Low". Cut between words.
+const SHORTER = [
+  [/^(?:London|LON) (?:Terminal )?Control\b/i, "London"], [/^Scottish Control\b/i, "Scottish"], [/^London (?=(?:Heathrow|Gatwick|Stansted|Luton|City|Volmet)\b)/, ""],
+  [/\b(?:EG[A-Z]{2}|TC|Sector|Standby|Stby|Analogue|ICF)\b/g, " "], [/^Marine Channel /, "Marine "], [/^UK CB Radio CH/, "CB "], [/^PMR446 +CH/, "PMR "], [/\bAirport\b|\bAirfield\b/g, " "], [/[()]/g, " "], [/\bAir to Air\b|\bAir-Air\b|\bA-A\b/g, "air-air"], [/\bDrop Zone\b/, "DZ"], [/ \d{3}\.\d+$/, ""],
+];
+function shortName(name, most = 28) {
+  const words = SHORTER.reduce((text, [what, by]) => text.replace(what, by), name).split(/\s+/).filter((w, i, all) => w && all.findIndex(o => o.toLowerCase() === w.toLowerCase()) === i);
+  let text = words.shift() ?? name;
+  for (const word of words) { if (text.length + 1 + word.length > most) break; text += ` ${word}`; }
+  return text.slice(0, most).replace(/ (?:and|to|in|on|the|for|of|-|\/)$/i, "");
 }
 
 function sitesDetail(station) {
@@ -129,7 +148,8 @@ function showNames() {
   $("hold").textContent = holding ? (live.list ? "Back to channels" : "Back to spectrum") : "Hold";
   $("hold").title = link.app ? (holding ? live.list ? "Sweeps your channels again" : "Sweeps the band again" : "Stays on this frequency") : holding ? "Opens the spectrum as it was, and puts the main screen's frequency back" : "Stays on this frequency, on the radio's main screen";
   showRead();
-  const channel = link.app && channelName(heard.units), where = channel ? `${channel}, ${mhz}` : mhz;
+  // A channel goes by the full name in the list, if it is there: the radio only has room for 10 characters.
+  const saved = link.app && channelName(heard.units), titled = saved ? stationOfChannel(saved, heard.stations) : null, channel = titled?.name ?? saved, where = channel ? `${channel}, ${mhz}` : mhz;
   const title = holding ? `Holding ${where} MHz` : heard.now ? `Listening to ${where} MHz`
     : `Last heard: ${where} MHz at ${heard.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   const key = JSON.stringify([title, heard.now, heard.units, heard.mode]);
@@ -137,11 +157,12 @@ function showNames() {
   shownNames = key;
   if (heard.now) followHeard();
   $("namesTitle").textContent = title;
+  $("namesTitle").title = titled ? `Saved in the radio as ${saved}` : "";
   $("namesTitle").classList.toggle("on", heard.now);
   updateButtons();
   const { stations } = heard, use = ukUse(heard.units, heard.step);
   // With nobody listed, what the frequency is for takes the place of a name.
-  const rows = stations.length || !use ? stations.slice(0, NAMES_SHOWN) : [{ name: use.name, fullName: "What this frequency is for in the UK", use }];
+  const rows = stations.length || !use ? [...(titled ? [titled] : []), ...stations.filter(s => s !== titled)].slice(0, NAMES_SHOWN) : [{ name: use.name, fullName: "What this frequency is for in the UK", use }];
   $("namesList").replaceChildren(...rows.map(station => {
     const item = document.createElement("li");
     const name = document.createElement("span");
@@ -158,7 +179,7 @@ function showNames() {
     // Only worth saying when the list's frequency isn't the one shown.
     const listed = station.off > 50 ? `listed on ${(station.units / 1e5).toFixed(4)}` : "";
     detail.textContent = [sitesDetail(station), listed].filter(Boolean).join(" · ");
-    item.append(name, detail);
+    item.append(...(station === titled ? [detail] : [name, detail]));  // its name is above already
     return item;
   }));
   const more = stations.length - NAMES_SHOWN;

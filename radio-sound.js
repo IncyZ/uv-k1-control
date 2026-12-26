@@ -283,7 +283,7 @@ link.onSound = piece => {
   }
   takePackets(Float32Array.from(samples, v => v / FULL_SCALE), rate);
   const { squelch } = sound, level = link.app.level;
-  const heardNow = packets ? packets.open : link.app.fm ? true : live.on && !sound.byHand ? live.open : squelch <= SQUELCH_OPEN || (level !== null && level >= squelch);
+  const heardNow = packets ? packets.open : link.app.fm ? true : live.on && !sound.byHand ? live.audible : squelch <= SQUELCH_OPEN || (level !== null && level >= squelch);
   for (const { samples: heard, open } of sound.gate.feed(samples, heardNow)) {
     if ((sound.mode === "AM" || sound.mode === "USB") && !link.app.fm) sound.loudness.feed(heard, open);
     sound.node?.port.postMessage({ rate, samples: heard });

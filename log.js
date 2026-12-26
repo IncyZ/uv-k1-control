@@ -82,7 +82,8 @@ const logLength = seconds => `${Math.floor(Math.round(seconds) / 60)}:${String(M
 
 function whoIsOn(units, mode, step) {
   const names = heard?.units === units ? heard.stations : mergeSites(stationsOn(units, mode, step));
-  return names[0]?.name ?? (channelName(units) || null) ?? ukUse(units, step)?.name ?? "";
+  const channel = channelName(units);
+  return stationOfChannel(channel, names)?.name ?? (channel || null) ?? ukUse(units, step)?.name ?? "";
 }
 
 async function keepCall({ sound: samples, ...call }) {
@@ -131,7 +132,7 @@ async function removeCalls(gone) {
 function logSound(samples, open, rate) {
   if (!activity.on || !canLog()) return joiner.end();
   const { units, mode } = sound;
-  if (open) joiner.hear(units, performance.now(), { samples, rate, level: link.app.level, about: () => ({ mode: mode === "WFM" ? "FM" : mode, name: whoIsOn(units, mode === "WFM" ? "FM" : mode, live.on && !sound.byHand ? live.stepUnits : OTHER_STEP) }) });
+  if (open && (!live.on || sound.byHand || live.open)) joiner.hear(units, performance.now(), { samples, rate, level: link.app.level, about: () => ({ mode: mode === "WFM" ? "FM" : mode, name: whoIsOn(units, mode === "WFM" ? "FM" : mode, live.on && !sound.byHand ? live.stepUnits : OTHER_STEP) }) });
 }
 
 // Not while the squelch can't tell a signal from noise, or for a broadcast station or packets.

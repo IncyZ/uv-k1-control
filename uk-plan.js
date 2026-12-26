@@ -9,6 +9,7 @@ const UK_SPOTS = [
   [121.5, "Aircraft emergency"], [131.525, "Aircraft text messages (ACARS)", DATA], [131.725, "Aircraft text messages (ACARS)", DATA], [131.825, "Aircraft text messages (ACARS)", DATA], [243, "Military aircraft emergency"],
   [156.525, "Marine channel 70, digital calling", DATA], [156.8, "Marine channel 16", "Distress, safety and calling"],
   [161.975, "Ship positions (AIS)", DATA], [162.025, "Ship positions (AIS)", DATA],
+  [51.51, "6 m FM calling"], [[51.41, 51.59, 20], "6 m FM", "Amateurs talking directly to each other"],
   [70.2, "4 m Morse and SSB calling"], [70.26, "4 m AM and FM calling"], [70.325, "4 m DX cluster", DATA],
   [70.3125, "4 m digital modes", DATA], [70.3375, "4 m digital modes", DATA], [70.4375, "4 m digital modes", DATA], [70.4625, "4 m digital modes", DATA], [70.4875, "4 m digital modes", DATA],
   [70.35, ...GATEWAY], [70.3625, ...GATEWAY], [70.3875, ...GATEWAY], [70.4125, ...GATEWAY], [70.425, "4 m FM", "Also amateur news on Sundays (GB2RS)"], [70.45, "4 m FM calling"],
@@ -32,7 +33,7 @@ const UK_CHANNELS = [
 ];
 // Stretches, narrowest first where they overlap: [from MHz, up to MHz, name, detail].
 const UK_RANGES = [
-  [50, 52, "6 m amateur band"],
+  [50.7, 50.9, "6 m repeater outputs", "You hear the repeater"], [50, 52, "6 m amateur band"],
   [70, 70.1, "4 m beacons"], [70.1, 70.25, "4 m Morse, SSB and data"], [70.25, 70.5, "4 m amateur band"],
   [87.5, 108, "FM broadcast radio"], [108, 118, "Aircraft navigation beacons", "Tones and Morse, not voice"], [118, 137, "Civil aircraft"], [137, 138, "Satellites", "Mostly data"],
   [144, 144.025, "2 m amateur satellites"], [144.025, 144.15, "2 m Morse and weak-signal data"], [144.15, 144.4, "2 m SSB, Morse and data"], [144.4, 144.5, "2 m beacons"],

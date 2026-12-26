@@ -1,5 +1,16 @@
 # Changes
 
+## 0.4.8 (26 December 2026)
+
+- **Wait** now also counts for a short call that had ended before the page could hear it, and a weak call is no longer cut off after 2.5 seconds. The top right of the screen shows LISTENING, WAIT with the seconds left, or ONLY STATIC
+- The squelch of the live spectrum can go lower, down to open. The sweep still stops only 5 dB above the noise or more
+- Scan my channels has new groups, by frequency, and every channel is in one of them only: **VHF Airband**, **UHF Airband**, **6 metres**, **4 metres**, **2 metres**, **70 cm**, **Marine**, **PMR446** and **CB radio**. All, Airband, Civil air, Military air and the radio's scan lists no longer have a button
+- Channels in a scan list named WX get their own group, **Weather**. That is for weather and airfield broadcasts, which never stop. The sweep there finds stations that were already on when it began
+- Scan my channels shows the full name from your list of station names, on the screen, under it and in the activity log. The radio only has room for 10 characters. Channels that aren't in the list keep the name you gave them
+- The names in the waterfall are fuller too, such as London S34 Daventry N Low. They move to the other side of the signal, or get shorter, where there is no room
+- The waterfall of the live spectrum is larger. The squelch line is level with its buttons, the text below the waterfall is smaller, and a channel heard again and again is named less often
+- Names for the 6 metre FM channels and repeaters
+
 ## 0.4.7 (26 December 2026)
 
 - A new quick button, **Load channels**: puts the channels of a CSV file in your radio, with their scan lists and the names of those lists. It shows what will change first, saves the channels you have, and reads back all it wrote. It is the only button that writes in the radio's memory, and it can only write the channels

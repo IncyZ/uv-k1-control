@@ -328,6 +328,10 @@ check("uk: numbered channels", uses(145, 145.1875, 145.6, 145.7875, 145.3, 433, 
   ["2 m repeater input RV48", "2 m repeater input RV63", "2 m repeater output RV48", "2 m repeater output RV63", "2 m FM, channel V24", "70 cm repeater output RU240", "70 cm repeater output RU270", "70 cm repeater input RU240", "PMR446 channel 1", "PMR446 channel 16", "CB channel 1", "CB channel 40"]);
 check("uk: stretches", uses(110, 119.05, 137.5, 144.2, 144.7, 145.9, 300, 437, 161), ["Aircraft navigation beacons", "Civil aircraft", "Satellites", "2 m SSB, Morse and data", "2 m amateur band, all modes", "2 m amateur satellites", "Military aircraft", "70 cm amateur satellites", "Marine"]);
 check("uk: not in the table", uses(60, 150, 200, 500), [null, null, null, null]);
+const titled = (channel, ...names) => stationOfChannel(channel, names.map(name => ({ name })))?.name ?? null;
+check("names: the full name of a channel", [titled("Middle Wx", "UK ASACS", "Middle Wallop ATIS"), titled("Sc S29 Tr2", "Scottish Control (S29 Trent)"), titled("My own", "First listed", "Second"), titled("Nobody")], ["Middle Wallop ATIS", "Scottish Control (S29 Trent)", "First listed", null]);
+check("names: with little room", ["London Control (S34 Daventry N Low)", "London Heathrow Director EGLL", "Scottish Control (S29 Trent) Standby", "Lakenheath 493/495 Air to Air", "Marine Channel 37 UK Marinas and Yacht Clubs", "GB3ZY"].map(n => shortName(n)), ["London S34 Daventry N Low", "Heathrow Director", "Scottish S29 Trent", "Lakenheath 493/495 air-air", "Marine 37 UK Marinas", "GB3ZY"]);
+check("uk: 6 metres", uses(51.51, 51.43, 50.8, 50.15), ["6 m FM calling", "6 m FM", "6 m repeater outputs", "6 m amateur band"]);
 check("uk: a wide step doesn't reach other channels", ukUse(14496000, 10000).name, "Internet voice gateway");
 check("uk: no gaps in the amateur bands", [[70, 70.5], [144, 146], [430, 440]].flatMap(([from, to]) => Array.from({ length: Math.round((to - from) * 160) }, (_, i) => from + i / 160).filter(mhz => !ukUse(Math.round(mhz * 1e5), 625))), []);
 

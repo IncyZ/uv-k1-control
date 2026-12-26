@@ -45,7 +45,7 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 .beside .squelch small { display: block; order: 1; flex-basis: 100%; margin: 0; font-size: 11px; white-space: nowrap; }
 .squelch button { font-size: 15px !important; }
 .beside .jump { left: 0; }
-.beside .jump button { position: absolute; top: 0; border-color: #3b5fa8; transform: translate(-50%, -50%); background: #0a2a6a; }
+.beside .jump button { height: var(--jump); position: absolute; top: 0; border-color: #3b5fa8; transform: translate(-50%, -50%); background: #0a2a6a; }
 .tight .control { gap: 3px; }
 .tight .squelch { width: 65px; }
 .tight .nudge { min-width: 31px; height: var(--low); padding: 0; font-size: 19px; }
@@ -112,11 +112,8 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #under.narrow #names { order: 1; flex-basis: 100%; max-width: none; }
 #groups { flex: 1 0 100%; order: -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #groups[hidden] { display: none; }
-#groups button { flex: 0 1 132px; min-height: 46px; padding: 4px 6px; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
-#groups.many { gap: 6px; }
-#groups.many button { flex-basis: 92px; min-height: 36px; padding: 2px 4px; font-size: 12px; }
+#groups button { flex: 0 1 110px; min-height: 46px; padding: 4px 6px; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
 #groups small { margin-top: 2px; color: #7aa2e0; font: 11.5px Consolas, monospace; }
-#groups.many small { margin-top: 0; font-size: 10.5px; }
 #groups button.on { background: #15803d; }
 #groups button.on small { color: inherit; }
 /* Those are for a band. */

@@ -6,9 +6,10 @@
 const LIVE_STORE = "uvk1-live";          // the band shown last, and the squelch
 const LIVE_COUNTS = [16, 32, 64, 128, 256, 512, 1024];
 const LIVE_FILTERS = { FM: { 25: [1, 1], 12.5: [1, 2], 6.25: [1, 3] }, AM: { 25: [2, 1], 12.5: [2, 2], 6.25: [2, 3] }, USB: { 6.25: [3, 3] } };  // KScope's receiver and filter: the same widths as the radio's own spectrum
-const LIVE_MARGIN = 12, LIVE_MARGINS = [5, 45];  // dB from the noise to the squelch line
+const LIVE_MARGIN = 12, LIVE_MARGINS = [-10, 45];  // dB from the noise to the squelch line. At the lowest it is open
 const LIVE_LINES = [-155, -40];          // dBm for the squelch line, in a sweep
-const LEAST_LINE = 5;                    // dB from the noise to a manual line: lower would stop on everything
+const LEAST_LINE = 5;                    // dB from the noise to where the sweep stops, at least: lower would stop on everything. A lower squelch only lets more be heard
+const CLEAR_DB = 12;                     // dB over the noise in the sweep: no static, so it gets the whole wait, also if it has ended before it could be heard
 const KSCOPE_LINE = -128;                // the lowest line KScope takes. Below that the page does the stopping: see find()
 const KEEP_ON = 255;                     // for KScope: never sweep on by itself. It would start its wait again at every speck of static over the line
 const HEARD_OF = 5, HEARD_LATE_MS = 400; // a signal is there while the middle one of this many levels, a second in all, is over the line. That notices its end this late
@@ -34,7 +35,9 @@ const PAST_ROWS = PAST_MS / PAST_ROW_MS + 1;
 const PAST_LEAST = 5, PAST_FULL = 40;    // dB over the noise: from the first it is a signal and not a speck of noise, and the last has the hottest colour
 const CIVIL_AIR_END = 13700000;          // KScope listens in AM by itself up to here
 const LIVE_TEXT = 0.65, LEAST_CAP = 9;  // of the size of the radio's own characters, but no smaller than this many px
-const LIVE_GRAPH = { top: 21, bottom: 31, fall: 31.9, end: 56.4 };  // rows of the radio's screen, which has the same size
+const LIVE_GRAPH = { top: 20, bottom: 27.6, fall: 28.4, end: { band: 58.4, list: 60.6 } };  // rows of the radio's screen, which has the same size. The squelch line is level with its buttons, and below a band is room for the − and + of the jump (move.js)
+const LOW_TEXT = 2.2;  // below the waterfall, as large as the names in it
+const NAMED_AGAIN = 8;  // rows between two of the same name in one column
 const HEAT = [[0, [10, 32, 78]], [0.12, [58, 108, 205]], [0.3, [150, 205, 255]], [0.5, [255, 255, 255]], [0.7, [255, 226, 60]], [1, [255, 90, 40]]];
 
 const senseName = (margin, before = " ") => { const name = Object.keys(SENSE_DB).find(n => SENSE_DB[n] === margin); return name ? before + name : ""; };
@@ -109,12 +112,13 @@ const live = {
   linger: LINGER,
   fixedLines: { band: null, channels: null },  // see fixed
   overNoise: null,   // dB from the noise to a manual line, while another group of channels is started
-  line: null,        // what the radio was last told
+  line: null,        // the squelch
+  stopLine: null,    // where the sweep stops, which the radio was last told: the same, but not in the noise
   opening: null,     // { level } in dBm as the Signal meter reads: the manual squelch line to set once the noise is known
   sweptAt: null,     // when the last sweep ended, or this one was begun
   current: null,     // the frequency listened to in the band
   wanted: null,      // the same, if the user chose it: the radio then stays there
-  found: null,       // { at, heard, got, asked } while it is where the sweep stopped: when the signal was last there, if it ever was, the last levels, and if the page asked for it
+  found: null,       // { at, heard, got, asked } while it is where the sweep stopped: when the signal was last there, if it ever was, the last levels, if the page asked for it, and clear: if the sweep found more than static can be
   left: null,        // { units, at }: where it was last, and until when
   passed: new Map(), // Skip: units -> when a signal was last seen there
   doubts: new Map(), // frequencies where find() heard nothing, and until when it leaves them alone
@@ -127,7 +131,16 @@ const live = {
   drawing: false,
 
   get staying() { return this.on && this.wanted !== null && !this.visiting; },
-  get open() { return !!link.app && !this.muted && this.current !== null && (this.line === null || (link.app.level ?? -160) >= this.heardLine - 2); },
+  get open() { return !!link.app && !this.muted && this.current !== null && (this.line === null || (link.app.level ?? -160) >= this.heardLine + this.stopLine - this.line - 2); },
+  // Is it played? With a squelch in the noise that is more than what counts as a signal.
+  get audible() { return this.open || (!!link.app && !this.muted && this.current !== null && (this.wideOpen || (link.app.level ?? -160) >= this.heardLine - 2)); },
+  get wideOpen() { return this.line !== null && (this.fixed !== null ? this.fixed <= this.lowest : this.margin <= LIVE_MARGINS[0]); },
+  // At a stop: a signal, the wait after it, or nothing but static.
+  get stopText() {
+    const { found } = this, now = performance.now();
+    if (found?.most === undefined || found.lastAt === found.at) return "LISTENING";
+    return found.heard || found.clear ? `WAIT ${Math.max(1, Math.ceil((found.at + this.linger * 1000 - now) / 1000))} s` : "ONLY STATIC";
+  },
   // The line as levels read while listening, like the Signal meter.
   get heardLine() { return this.line === null ? null : this.line + Math.round(this.current === null ? this.offset : this.moreAt(this.current)); },
   // dB from a level in the sweep to the same while listening. On the radio static was 9 more to 8 less, by channel.
@@ -143,7 +156,7 @@ const live = {
   get receiver() { return !this.list ? LIVE_FILTERS[this.band.mode][this.width] : this.list.mode === "AUTO" ? [0, LIVE_FILTERS.FM[this.width][1]] : LIVE_FILTERS[this.list.mode][this.width]; },  // 0: AM on the airband, else FM
   modeAt(units) { return this.list && this.list.mode !== "AUTO" ? this.list.mode : this.list ? (inAirband(units) ? "AM" : "FM") : this.band.mode; },
   get countText() { const { length } = this.list.channels; return `${length} channel${length === 1 ? "" : "s"}`; },
-  get what() { return this.list ? `your ${this.countText}${this.list.group.channels.length === this.list.groups[0].channels.length ? "" : ` in ${this.list.group.name}`}` : `${this.range()} MHz`; },
+  get what() { return this.list ? `your ${this.countText}${this.list.groups.length < 2 ? "" : ` in ${this.list.group.name}`}` : `${this.range()} MHz`; },
 
   // ---- The band ----
 
@@ -181,7 +194,7 @@ const live = {
 
   // What a band and the channels have in common.
   begin(raw = false) {
-    Object.assign(this, { on: true, phase: "learn", measuring: null, line: null, wanted: null, scale: null, sweptAt: performance.now() });
+    Object.assign(this, { on: true, phase: "learn", measuring: null, line: null, stopLine: null, wanted: null, scale: null, sweptAt: performance.now() });
     this.leave();
     this.passed.clear();
     this.locks();
@@ -193,7 +206,7 @@ const live = {
 
   startChannels(list = this.list) {
     if (!link.app) throw new Error("click Scan my channels first");
-    const { channels } = list, sweep = new ChannelSweep(channels);
+    const { channels } = list, sweep = new ChannelSweep(channels, list.group?.constant);
     this.unsure.clear();
     // Another group has other noise, so a manual line keeps its distance from that.
     if (this.list && this.fixed !== null && this.phase === "run" && this.sweep.noise !== null) this.overNoise = this.fixed - this.sweep.noise;
@@ -213,7 +226,9 @@ const live = {
 
   points(points) {
     if (!this.on || !this.sweep || points.list !== !!this.list) return;
-    if (this.sweep.feed(points)) {
+    const whole = this.sweep.feed(points);
+    this.checkClear();
+    if (whole) {
       if (this.sweep.noise !== null) notePast(this.sweep, this.sweptAt);
       this.sweptAt = performance.now();
       if (this.phase === "learn" && this.sweep.sweeps >= LEARN_SWEEPS && this.sweep.noise !== null) this.measure();
@@ -233,12 +248,12 @@ const live = {
     link.sendApp(KSCOPE.listen(this.measuring.units, this.modeAt(this.measuring.units) === "AM"));
   },
 
-  // One quiet channel of each kind, and the rest is learned on the way.
+  // One quiet channel of each kind (none if all of them have a signal), and the rest is learned on the way.
   measureKinds() {
     const { channels } = this.list, { floors, raw } = this.sweep, kinds = new Map();
     channels.forEach(({ units }, k) => {
       const kind = this.kindOf(units), over = raw[k] === null ? Infinity : Math.abs(raw[k] - floors[k]);
-      if (!this.kinds.has(kind) && !this.barred(units) && !(kinds.get(kind)?.over <= over)) kinds.set(kind, { units, over, low: floors[k] });
+      if (!this.kinds.has(kind) && !this.barred(units) && over < NOISIER && !(kinds.get(kind)?.over <= over)) kinds.set(kind, { units, over, low: floors[k] });
     });
     const [next] = kinds;
     if (!next) {
@@ -316,7 +331,7 @@ const live = {
     if (this.opening && !this.list && this.sweep.noise !== null) {
       // Where there is more noise than that, automatic stays on: it would stop on everything.
       const line = this.opening.level - offset;
-      if (line >= this.lowest - 2) this.setFixed(line);
+      if (line >= this.leastStop - 2) this.setFixed(line);
       this.opening = null;
     }
     if (this.list && this.fixed !== null && this.overNoise !== null && this.sweep.noise !== null) this.setFixed(this.sweep.noise + this.overNoise);
@@ -326,11 +341,11 @@ const live = {
 
   // Stops on a signal that is above the line but too weak for KScope's own stop.
   find() {
-    if (this.list || this.line === null || this.line >= KSCOPE_LINE || this.current !== null || this.sweep.noise === null) return;
+    if (this.list || this.line === null || this.stopLine >= KSCOPE_LINE || this.current !== null || this.sweep.noise === null) return;
     const { levels } = this.sweep, now = performance.now();
     let best = null;
     levels.forEach((level, k) => {
-      if (level === null || level < this.line || (best !== null && level <= levels[best])) return;
+      if (level === null || level < this.stopLine || (best !== null && level <= levels[best])) return;
       const units = this.sweep.units(k);
       if (kscopeTunes(units) && !(this.doubts.get(units) > now) && !this.barred(units)) best = k;
     });
@@ -349,14 +364,22 @@ const live = {
     if (found.got.length > HEARD_OF) found.got.shift();
     const level = middleOf(found.got), settled = found.got.length > HEARD_OF / 2;
     if (settled) found.most = Math.max(level, found.most ?? -200);
-    if (settled && level >= this.heardLine - between((this.line - this.sweep.noise - 5) / 2, [0, 2])) Object.assign(found, { at: now, heard: true });
-    if (this.list && found.heard && now - found.from > UNSURE_MS && this.nearStatic(current, found.most)) return this.lookAgain(current, level);
-    if (now - found.at < (found.heard ? this.linger * 1000 - HEARD_LATE_MS : FALSE_MS)) return;
-    if (!found.heard) this.doubts.set(current, now + DOUBT_MS);
+    found.lastAt = now;
+    if (settled && level >= this.heardLine + this.stopLine - this.line - between((this.stopLine - this.sweep.noise - 5) / 2, [0, 2])) Object.assign(found, { at: now, heard: true });
+    // Only while it is still there, and not before the wait is over: a weak call isn't cut off for this sooner than for its end.
+    if (this.list && found.heard && found.at === now && now - found.from > Math.max(UNSURE_MS, this.linger * 1000) + (found.clear ? UNSURE_MS : 0) && this.nearStatic(current, found.most)) return this.lookAgain(current, level);
+    if (now - found.at < (found.heard ? this.linger * 1000 - HEARD_LATE_MS : found.clear ? this.linger * 1000 : FALSE_MS)) return;
+    if (!found.heard && !found.clear) this.doubts.set(current, now + DOUBT_MS);
     if (this.list && settled && this.shows(current)) this.learnStatic(current, level, found);
     this.leave();
     this.left = { units: current, at: now };
     link.sendApp(KSCOPE.resume());
+  },
+
+  // Did the sweep find more there than static can be? Then a call that ended at once gets the whole wait too.
+  checkClear() {
+    if (!this.found || this.current === null || this.phase !== "run" || this.sweep.noise === null) return;
+    this.found.clear ||= (this.sweep.levels[this.sweep.place(this.current)] ?? -160) >= this.sweep.noise + CLEAR_DB;
   },
 
   // Locked out, or skipped for now.
@@ -374,7 +397,7 @@ const live = {
     this.leave();
     this.left = { units, at: performance.now() };
     link.sendApp(KSCOPE.skip());
-    return `Skipped ${channelName(units) || `${soundMhz(units)} MHz`}. It comes back once it has been quiet for ${PASS_MS / 1000} seconds`;
+    return `Skipped ${(this.list && whoIsOn(units, this.modeAt(units), this.stepUnits)) || `${soundMhz(units)} MHz`}. It comes back once it has been quiet for ${PASS_MS / 1000} seconds`;
   },
 
   // After a whole sweep without a stop there, it was static.
@@ -390,7 +413,7 @@ const live = {
     const now = performance.now(), { size } = this.passed;
     for (const [units, last] of [...this.passed]) {
       const k = this.sweep.place(units), near = this.list ? k : this.sweep.strongest(k, 1);
-      if ((this.sweep.levels[near] ?? -160) >= (this.line ?? 0)) this.passed.set(units, now);
+      if ((this.sweep.levels[near] ?? -160) >= (this.stopLine ?? 0)) this.passed.set(units, now);
       else if (now - last > PASS_MS) this.passed.delete(units);
     }
     if (this.passed.size !== size) this.locks();
@@ -399,26 +422,26 @@ const live = {
   // The squelch line follows the noise, and the radio is told when that makes a difference.
   setLine(now = false) {
     if (this.phase !== "run" || this.sweep.noise === null) return;
-    const line = Math.round(between(this.fixed !== null ? Math.max(this.fixed, this.lowest) : this.sweep.noise + this.margin, LIVE_LINES));
-    if (this.list) return this.setLines(line, now);
-    if (!now && this.line !== null && Math.abs(line - this.line) < 2) return;
-    this.line = line;
-    link.sendApp(KSCOPE.rule(Math.max(line, KSCOPE_LINE), true, KEEP_ON, this.offset));
+    const line = Math.round(between(this.fixed !== null ? Math.max(this.fixed, this.lowest) : this.sweep.noise + this.margin, LIVE_LINES)), stopLine = Math.max(line, this.leastStop);
+    if (this.list) return this.setLines(line, stopLine, now);
+    if (!now && this.line !== null && Math.abs(line - this.line) < 2 && Math.abs(stopLine - this.stopLine) < 2) return;
+    Object.assign(this, { line, stopLine });
+    link.sendApp(KSCOPE.rule(Math.max(stopLine, KSCOPE_LINE), true, KEEP_ON, this.offset));
     showSquelch();
     this.draw();
   },
 
   // The same for channels: each has its own line, by its place in the sweep.
-  setLines(line, now) {
+  setLines(line, stopLine, now) {
     const { sweep } = this, first = !this.told.length, changed = new Set();
     sweep.channels.forEach(({ units }, k) => {
-      const wanted = this.barred(units) ? CHANNEL_SKIPPED : between(Math.round(line + sweep.apart(units)) + 160, [1, CHANNEL_SKIPPED - 1]), was = this.told[k];
+      const wanted = this.barred(units) ? CHANNEL_SKIPPED : between(Math.round(stopLine + sweep.apart(units)) + 160, [1, CHANNEL_SKIPPED - 1]), was = this.told[k];
       if (was === wanted || (!now && was !== undefined && was !== CHANNEL_SKIPPED && wanted !== CHANNEL_SKIPPED && Math.abs(was - wanted) < 2)) return;
       this.told[k] = wanted;
       changed.add(Math.floor(k / LINES_AT_ONCE));
     });
-    const rule = KSCOPE.rule(Math.max(line, KSCOPE_LINE), true, KEEP_ON, this.offset), frames = [...changed].map(n => KSCOPE.lines(n * LINES_AT_ONCE, this.told.slice(n * LINES_AT_ONCE, (n + 1) * LINES_AT_ONCE)));
-    this.line = line;
+    const rule = KSCOPE.rule(Math.max(stopLine, KSCOPE_LINE), true, KEEP_ON, this.offset), frames = [...changed].map(n => KSCOPE.lines(n * LINES_AT_ONCE, this.told.slice(n * LINES_AT_ONCE, (n + 1) * LINES_AT_ONCE)));
+    Object.assign(this, { line, stopLine });
     if (first || now || frames.length) sendInTurn([...frames, rule], () => this.sweep === sweep && this.on);
     showSquelch();
     this.draw();
@@ -456,6 +479,7 @@ const live = {
     this.muted = this.wanted === null && this.barred(units);
     if (this.muted) return link.sendApp(KSCOPE.skip());
     if (this.wanted === null) this.found ??= { at: performance.now(), heard: false, got: [], asked: false };
+    this.checkClear();
     if (this.list?.mode === "AUTO" && mode === "AM" && units > CIVIL_AIR_END && this.wanted === null) {  // there KScope chooses FM by itself
       this.found.asked = true;
       this.asked = { units, at: performance.now() };
@@ -565,7 +589,7 @@ const live = {
   stepChannel(way) {
     const { count } = this.sweep, from = this.current ?? heard?.units, at = this.sweep.place(from), units = this.sweep.units(at < 0 ? 0 : (at + way + count) % count);
     this.stay(units);
-    return `${channelName(units)}, ${soundMhz(units)} MHz`;
+    return `${whoIsOn(units, this.modeAt(units), this.stepUnits)}, ${soundMhz(units)} MHz`;
   },
 
   // An FM broadcast station, in units of 0.1 MHz. The radio has a second receiver for those, and doesn't sweep meanwhile.
@@ -695,7 +719,9 @@ const live = {
     return this.squelchText();
   },
 
-  get lowest() { return Math.max(LIVE_LINES[0], Math.ceil((this.sweep?.noise ?? -160) + LEAST_LINE)); },
+  // A manual line can go down to where all is played; the sweep keeps stopping a little above the noise.
+  get lowest() { return Math.max(LIVE_LINES[0], Math.ceil((this.sweep?.noise ?? -160) + LIVE_MARGINS[0])); },
+  get leastStop() { return Math.max(LIVE_LINES[0], Math.ceil((this.sweep?.noise ?? -160) + LEAST_LINE)); },
   setFixed(line) { this.fixed = between(Math.round(line), [this.lowest, LIVE_LINES[1]]); },
 
   // Automatic follows the noise; manual leaves the line where it is.
@@ -732,8 +758,10 @@ const live = {
   },
 
   squelchText() {
-    if (this.fixed === null) return `Automatic squelch${senseName(this.margin)}, ${this.margin} dB above the noise${this.margin === LIVE_MARGINS[0] ? ", the lowest" : ""}`;
-    return `Manual squelch, ${this.heardLine} dBm${this.fixed <= this.lowest ? ", just above the noise" : ""}`;
+    if (this.wideOpen) return "Squelch open: you hear everything it stops on, static too";
+    const inNoise = this.line !== null && this.line < this.leastStop ? ", in the noise: you hear some static" : "";
+    if (this.fixed === null) return `Automatic squelch${senseName(this.margin)}, ${Math.abs(this.margin)} dB ${this.margin < 0 ? "below" : "above"} the noise${inNoise}`;
+    return `Manual squelch, ${this.heardLine} dBm${inNoise}`;
   },
 
   needBand() {
@@ -858,7 +886,6 @@ function noteCall(units, over) {
 // The same name as under the screen.
 const liveNamed = {};
 function liveName(units, mode, step) {
-  if (live.list && channelName(units)) return channelName(units);
   const key = [units, mode, step, heard?.units === units].join();
   if (liveNamed.key !== key) Object.assign(liveNamed, { key, name: whoIsOn(units, mode, step) });
   return liveNamed.name;
@@ -891,9 +918,23 @@ function paintPast(ctx, n, { place, one, unitX }) {
   for (const [units, over] of row.heard) mark(place(units), over, line);
 }
 
-// place(units): where it is across the canvas, in px.
-function drawPast(ctx, { band, unitX, unitY, place, dim, bright }) {
-  const { fall, end } = LIVE_GRAPH, now = performance.now(), wide = ctx.canvas.width, high = (end - fall) * unitY, newest = pastRow(now);
+const PAST_NAMES_TO = 120;  // the minutes are to the right of it
+const pastNamed = new Map();
+// What to call it in the waterfall, the best first.
+function pastNames(units) {
+  const saved = live.list && channelName(units);
+  if (!saved) return [(units / 1e5).toFixed(3)];
+  const key = [units, saved, STATIONS.length].join();
+  if (!pastNamed.has(key)) {
+    const station = stationOfChannel(saved, mergeSites(stationsOn(units, live.modeAt(units), live.stepUnits)));
+    pastNamed.set(key, [...new Set([station && shortName(station.name), station && shortName(station.name, 16), saved].filter(Boolean))]);
+  }
+  return pastNamed.get(key);
+}
+
+// place(units): where it is across the canvas, in px. measure(text): how wide it is written.
+function drawPast(ctx, { band, unitX, unitY, place, dim, bright, measure }) {
+  const { fall } = LIVE_GRAPH, end = LIVE_GRAPH.end[live.list ? "list" : "band"], now = performance.now(), wide = ctx.canvas.width, high = (end - fall) * unitY, newest = pastRow(now);
   const y = at => fall * unitY + Math.min(1, (now - at) / PAST_MS) * high, key = [wide, band.first, band.count, band.step].join();
   if (past.strip?.key !== key) {
     const canvas = past.strip?.canvas ?? document.createElement("canvas");
@@ -912,8 +953,8 @@ function drawPast(ctx, { band, unitX, unitY, place, dim, bright }) {
   const first = PAST_ROWS - 1 - newest % PAST_ROWS, size = high * PAST_ROW_MS / PAST_MS, start = fall * unitY - (1 - now / PAST_ROW_MS % 1) * size;
   ctx.drawImage(strip.canvas, 0, first, wide, PAST_ROWS - first, 0, start, wide, (PAST_ROWS - first) * size);
   if (first) ctx.drawImage(strip.canvas, 0, 0, wide, first, 0, start + (PAST_ROWS - first) * size, wide, first * size);
-  // The frequency beside each signal that was listened to, the newest first, where there is room.
-  const taken = [];
+  // The name or frequency beside each signal that was listened to, the newest first, where there is room: at its other side, or as the radio has it, if need be.
+  const taken = [], marks = [], overlap = (a, b) => a.left < b.right && b.left < a.right && Math.abs(a.middle - b.middle) < b.near;
   for (const { units, from, to, over } of past.calls) {
     const x = place(units) / unitX;
     if (x < 0 || x > WIDTH) continue;
@@ -922,10 +963,23 @@ function drawPast(ctx, { band, unitX, unitY, place, dim, bright }) {
       ctx.fillStyle = pastColour(over);
       ctx.fillRect((x - 0.2) * unitX, y(to), 0.4 * unitX, least);
     }
-    const middle = between((y(from) + y(to)) / 2 / unitY, [fall + 1.3, end - 1.3]), right = x < WIDTH - 22, left = right ? x + 1.4 : x - 13.4;
-    if (taken.some(other => Math.abs(other.middle - middle) < 2.6 && Math.abs(other.left - left) < 13)) continue;
-    taken.push({ middle, left });
-    bright((live.list && channelName(units)) || (units / 1e5).toFixed(3), left, middle - 1.1, 12, right ? "left" : "right");
+    marks.push({ units, x, middle: between((y(from) + y(to)) / 2 / unitY, [fall + 1.3, end - 1.3]), half: Math.max(y(from) - y(to), least) / 2 / unitY });
+  }
+  const spots = marks.map(({ x, middle, half }) => ({ left: x - 0.4, right: x + 0.4, middle, near: half + 1 }));
+  for (const { units, x, middle } of marks) {
+    if (taken.some(other => other.units === units && Math.abs(other.middle - middle) < NAMED_AGAIN)) continue;
+    const free = [];
+    for (const text of pastNames(units)) {
+      const width = measure(text), sides = [{ left: x + 1.4, right: x + 1.4 + width, align: "left" }, { left: x - 1.4 - width, right: x - 1.4, align: "right" }];
+      for (const side of sides) {
+        const place = { ...side, units, text, width, middle, near: 2.6 };
+        if (place.left >= 0.5 && place.right <= PAST_NAMES_TO && !taken.some(other => overlap(place, other))) free.push(place);
+      }
+    }
+    const best = free.find(place => !spots.some(spot => overlap(place, spot))) ?? free[0];
+    if (!best) continue;
+    taken.push(best);
+    bright(best.text, best.left, middle - 1.1, best.width, best.align);
   }
   ctx.fillStyle = "rgba(255, 255, 255, .2)";
   const minutes = PAST_MS / 60000;
@@ -947,7 +1001,7 @@ function placeLive(unitX, unitY, dpr) {
 // In the radio's own places, so that the buttons beside the screen stand by the settings they change.
 function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line, heardLine, margin, fixed, jump, pointer }) {
   if (list) band = { first: `channels ${list.channels.map(c => c.units).join()}`, count: sweep.count, step: "8.33" };  // for the waterfall, which is drawn again when this changes
-  const ctx = canvas.getContext("2d"), unitX = canvas.width / WIDTH, unitY = canvas.height / HEIGHT, { top, bottom, end } = LIVE_GRAPH;
+  const ctx = canvas.getContext("2d"), unitX = canvas.width / WIDTH, unitY = canvas.height / HEIGHT, { top, bottom } = LIVE_GRAPH, end = LIVE_GRAPH.end[list ? "list" : "band"], low = (end + HEIGHT) / 2 - LOW_TEXT / 2;
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = INK;
@@ -964,19 +1018,19 @@ function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line
   const { count, levels, noise } = sweep, mhz = units => (units / 1e5).toFixed(3);
   const loudest = sweep.strongest(count >> 1, count), listening = current !== null;
   write(fixed !== null ? `M ${heardLine} dBm` : `A${senseName(margin, ":")} ${margin} dB`, 0.5, 1.4, 40, 4.4);
-  write(!on ? "STOPPED" : phase !== "run" ? "MEASURING NOISE" : staying ? "HOLD" : listening ? "LISTENING" : "SWEEPING", 77, 1.4, 50, 4.4, "right");
+  write(!on ? "STOPPED" : phase !== "run" ? "MEASURING NOISE" : staying ? "HOLD" : listening ? live.stopText : "SWEEPING", 77, 1.4, 50, 4.4, "right");
   write(list ? `${count} CH` : `${count}x`, 0.5, 9, 28, 4.4);
   if (!list) write(`${Number(band.step)}k`, 0.5, 15, 28, 4.4);
   write(!list ? band.mode : list.mode !== "AUTO" ? list.mode : listening ? `AUTO ${live.modeAt(current)}` : "AUTO", 99, 9, 28, 4.4, "right");
   write(`${Number(live.width)}k`, 99, 15, 28, 4.4, "right");
-  const shown = listening ? current : loudest !== null && noise !== null && levels[loudest] >= (line ?? noise + margin) ? sweep.units(loudest) : null;
+  const shown = listening ? current : loudest !== null && noise !== null && levels[loudest] >= (live.stopLine ?? noise + margin) ? sweep.units(loudest) : null;
   const modeThere = units => list ? live.modeAt(units) : band.mode;
   if (shown !== null) {
     write((shown / 1e5).toFixed(5), 32, 8.6, 64, 6.6, "centre", 700);
     write(liveName(shown, modeThere(shown), sweep.step), 20, 15, 88, 4.4, "centre");
   }
   // The same meter as on the radio's own spectrum.
-  const { text: strengthText, bars } = live.open ? strengthOf(link.app.level ?? -160) : { text: "S–", bars: 0 };
+  const { text: strengthText, bars } = live.audible ? strengthOf(link.app.level ?? -160) : { text: "S–", bars: 0 };
   write(strengthText, SIGNAL.left, 1.4, SIGNAL.text - 1, 4.4);
   drawShapes(ctx, meterBars(SIGNAL.left + SIGNAL.text, SIGNAL.right, SIGNAL.y, bars), unitX, unitY);
 
@@ -984,7 +1038,7 @@ function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line
     // The scale moves slowly, so that a short signal doesn't make everything jump.
     const wantedTop = Math.max(noise + 40, levels[loudest] + 5);
     live.scale = live.scale === null ? wantedTop : Math.max(wantedTop, live.scale - 0.4);
-    const low = noise - 6, y = level => (bottom - between((level - low) / (live.scale - low), [0, 1]) * (bottom - top)) * unitY;
+    const floor = noise - 6, y = level => (bottom - between((level - floor) / (live.scale - floor), [0, 1]) * (bottom - top)) * unitY;
     const x = k => (k + 0.5) * canvas.width / count;
     const points = levels.map((level, k) => level === null ? null : [x(k), y(level)]).filter(Boolean);
     if (list) {
@@ -992,7 +1046,7 @@ function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line
       const wide = Math.min(canvas.width / count, 5 * unitX);
       levels.forEach((level, k) => {
         if (level === null) return;
-        ctx.fillStyle = line !== null && level >= line ? TRACE_COLOUR : "rgba(56, 182, 255, .4)";
+        ctx.fillStyle = line !== null && level >= live.stopLine ? TRACE_COLOUR : "rgba(56, 182, 255, .4)";
         ctx.fillRect(x(k) - wide * 0.38, y(level), wide * 0.76, bottom * unitY - y(level));
       });
     } else if (points.length > 1) {
@@ -1029,7 +1083,13 @@ function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line
     const dims = [];
     drawPast(ctx, { band, unitX, unitY, place: units => list ? (sweep.place(units) + 0.5) * canvas.width / count : ((units - band.first) / (sweep.step === 833 ? 2500 / 3 : sweep.step) + 0.5) * canvas.width / count,
       dim: (text, y) => dims.push({ text, x: 107, y, width: 20, cap: Math.max(1.3, Math.min(2, least)), align: "right", weight: 600 }),
-      bright: (text, x, y, width, align) => write(text, x, y, width, 2.2, align) });
+      bright: (text, x, y, width, align) => write(text, x, y, width, 2.2, align),
+      measure: text => {
+        const cap = Math.max(2.2 * LIVE_TEXT, Math.min(2.2, least)) * TEXT_SCALE * unitY;
+        ctx.font = `600 ${cap * 100 / (capHeights.get(600) ?? 72)}px ${TEXT_FACE}`;
+        ctx.letterSpacing = "0px";
+        return (ctx.measureText(text).width + text.length * cap * 0.1) / 0.97 / unitX + 0.5;
+      } });
     ctx.fillStyle = "rgba(255, 255, 255, .55)";
     drawText(ctx, dims, unitX, unitY);
     if (line !== null) stroke(SQUELCH_COLOUR, 0.4, [1.5, 1.5], 0, y(line), canvas.width, y(line));
@@ -1038,19 +1098,19 @@ function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line
     if (pointer !== null) {
       const at = sweep.signalAt(Math.floor(pointer * count), list ? 0 : clickReach(count)), units = sweep.units(at), name = liveName(units, modeThere(units), sweep.step);
       stroke("rgba(255, 255, 255, .6)", 0.25, [], x(at), top * unitY, x(at), end * unitY);
-      if (units !== shown) write(`${mhz(units)}  ${name}`.slice(0, 44), 1, 21.5, 126, 3.4, at < count / 2 ? "right" : "left");
+      if (units !== shown) write(`${mhz(units)}  ${name.length > 34 ? shortName(name, 34) : name}`, 1, 20.4, 126, 3.4, at < count / 2 ? "right" : "left");
     }
   }
   if (list) {
     const number = k => `CH ${list.channels[k].number + 1}`;
-    write(number(0), 0.5, 57.2, 34, 4.6);
-    write(number(count - 1), 93.5, 57.2, 34, 4.6, "right");
+    write(number(0), 0.5, low, 34, LOW_TEXT);
+    write(number(count - 1), 93.5, low, 34, LOW_TEXT, "right");
     return finish();
   }
   const width = count * Number(band.step) * 100;
-  write(mhz(band.first), 0.5, 57.2, 34, 4.6);
-  write(`±${(jump / 100).toFixed(2)}k`, 47, 57.2, 34, 4.6, "centre");
-  write(mhz(band.first + width), 93.5, 57.2, 34, 4.6, "right");
+  write(mhz(band.first), 0.5, low, 34, LOW_TEXT);
+  write(`±${(jump / 100).toFixed(2)}k`, 47, low, 34, LOW_TEXT, "centre");
+  write(mhz(band.first + width), 93.5, low, 34, LOW_TEXT, "right");
   finish();
 }
 

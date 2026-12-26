@@ -10,13 +10,16 @@ const UPPER_INPUT = 28000000;    // from here the radio uses its other input, an
 const GROUP_GAP = 500000;        // 5 MHz: channels closer together have the same kind of noise
 const GROUP_LEAST = 5;           // fewer can't tell noise from a signal
 const NOISIER = 10;              // dB: a channel this far over its group has a signal, and not more noise
+const NOISE_AT_MOST = -110;      // dBm in a sweep, and
+const CONSTANT_OVER = 6;         // dB over the quietest quarter: more is a station, where all are of the kind that never stops
 const CHANNEL_SKIPPED = 255;
 
 // The levels of a list of channels. Each has its own noise, so a level is kept as if that were the same everywhere: one squelch line fits all.
 class ChannelSweep extends Sweep {
-  constructor(channels) {
+  constructor(channels, constant = false) {
     super({ first: channels[0].units, step: 833, count: channels.length });
     this.channels = channels;
+    this.constant = constant;  // stations that never stop: what a channel always reads isn't its noise then
     this.places = new Map(channels.map((c, k) => [c.units, k]));
     this.raw = Array(channels.length).fill(null);
     this.floors = null;
@@ -63,6 +66,10 @@ class ChannelSweep extends Sweep {
       const most = middleOf(known.map(k => this.floors[k])) + NOISIER;
       for (const k of known) this.floors[k] = Math.min(this.floors[k], most);
     }
+    if (this.constant) {
+      const sorted = [...this.floors].sort((a, b) => a - b), most = Math.min(sorted[sorted.length >> 2], NOISE_AT_MOST) + CONSTANT_OVER;
+      this.floors = this.floors.map(floor => Math.min(floor, most));
+    }
     this.noise = middleOf(this.floors);
     this.raw.forEach((level, k) => { this.levels[k] = level === null ? null : level - this.floors[k] + this.noise; });
   }
@@ -100,38 +107,23 @@ async function readChannels() {
 // ---- Groups ----
 
 const GROUP_STORE = "uvk1-channel-group";
-const MANY_GROUPS = 12;  // more get smaller buttons
-const EVERY_LIST = 25;  // a channel that is in all of the radio's scan lists
-// Codes of military airfields in the UK, and words for the others who are military.
-const MILITARY_CODE = /\bEG[DOQUVWXY][A-Z]\b/, MILITARY_WORD = /\b(?:Mil|Military|RAF|RAFAT|Nato|Red Arrows)\b/i;
+const APART_LIST = "WX";  // the scan list with this name has its own group: weather that never stops would hold every sweep
+// Name, what it is, from and up to (units of 10 Hz), and what it was called before.
+const CHANNEL_GROUPS = [
+  ["VHF Airband", "Aircraft, 118 to 137 MHz", 11800000, 13700000, ["Civil air", "Airband", "All"]],
+  ["UHF Airband", "Military aircraft, 225 to 400 MHz", 22500000, 40000000, ["Military air"]],
+  ["6 metres", "Radio amateurs, 50 to 52 MHz", 5000000, 5200001], ["4 metres", "Radio amateurs, 70 to 70.5 MHz", 7000000, 7050001],
+  ["2 metres", "Radio amateurs, 144 to 146 MHz", 14400000, 14600001], ["70 cm", "Radio amateurs, 430 to 440 MHz", 43000000, 44000001],
+  ["Marine", "Ships and coastguard, 156 to 163 MHz", 15600000, 16300000], ["PMR446", "Licence-free walkie-talkies", 44600000, 44620000],
+  ["CB radio", "Citizens' band, 26.5 to 28 MHz", 2650000, 2800000, ["CB"]],
+];
 
-// Military airfields use the civil airband too, so that goes by who is listed there, nearest first. Without a list of stations only 225-400 MHz counts.
-function militaryCheck(stations = STATIONS) {
-  const airfields = new Set(stations.map(([, name]) => name.match(/^(.+) \S+ EG[DOQUVWXY][A-Z]\b/)?.[1]).filter(Boolean));
-  const military = ({ fullName, place }) => MILITARY_CODE.test(`${fullName} ${place}`) || MILITARY_WORD.test(fullName) || [...airfields].some(name => fullName.startsWith(`${name} `));
-  return units => {
-    if (units > CIVIL_AIR_END) return true;
-    const [first, ...others] = stationsOn(units, "AM", 833, stations);
-    return !!first && [first, ...others.filter(s => s.off === first.off && s.rank === first.rank)].some(military);
-  };
-}
-
-// The groups that divide these channels, with the radio's own scan lists at the end: [{ name, about, channels }], all of them first.
+// The groups that divide these channels, by frequency: every channel is in one of them only. names: scan list -> its name.
 function groupChannels(channels, names = new Map()) {
-  const military = militaryCheck(), within = (from, to) => ({ units }) => units >= from && units < to, air = ({ units }) => inAirband(units);
-  const own = channels.filter(air).map(c => [c, military(c.units)]), split = own.some(([, m]) => m) && own.some(([, m]) => !m);
-  const bands = [["2 metres", "Radio amateurs, 144 to 146 MHz", within(14400000, 14600001)], ["Marine", "Ships and coastguard, 156 to 163 MHz", within(15600000, 16300000)],
-    ["70 cm", "Radio amateurs, 430 to 440 MHz", within(43000000, 44000001)], ["PMR446", "Licence-free walkie-talkies", within(44600000, 44620000)]];
-  const groups = [["Airband", "All aircraft channels, civil and military", air]];
-  if (split) groups.push(["Civil air", "Aircraft channels that aren't military", c => own.some(([o, m]) => o === c && !m)],
-    ["Military air", STATIONS.length ? "225 to 400 MHz, and the channels of military airfields and controllers between 118 and 137 MHz" : "225 to 400 MHz. Load a list of station names to find the military ones between 118 and 137 MHz too", c => own.some(([o, m]) => o === c && m)]);
-  groups.push(...bands, ["Others", "All that is in none of the other groups", c => !air(c) && !bands.some(([, , test]) => test(c))]);
-  const titles = listTitles();
-  for (let n = 1; n < EVERY_LIST; n++) {
-    if (channels.some(c => c.list === n)) groups.push([names.get(n) || `List ${n}`, `${titles[names.get(n)] ? `${titles[names.get(n)]}. ` : ""}The radio's own scan list ${n}`, c => c.list === n || c.list === EVERY_LIST]);
-  }
-  const made = groups.map(([name, about, test]) => ({ name, about, channels: channels.filter(test) })).filter(g => g.channels.length && g.channels.length < channels.length);
-  return [{ name: "All", about: "Every channel saved in the radio", channels }, ...made];
+  const apart = c => names.get(c.list) === APART_LIST, placeOf = c => apart(c) ? "Weather" : CHANNEL_GROUPS.find(([, , from, to]) => c.units >= from && c.units < to)?.[0] ?? "Others";
+  const groups = [...CHANNEL_GROUPS.map(([name, about, , , was = []]) => ({ name, about, was })), { name: "Others", about: "All that is in none of the other groups", was: [] },
+    { name: "Weather", about: `Weather and airfield information that never stops, so it is only in this group. The radio's own scan list ${APART_LIST}`, was: [APART_LIST], constant: true }];
+  return groups.map(group => ({ ...group, channels: channels.filter(c => placeOf(c) === group.name) })).filter(g => g.channels.length);
 }
 
 function useGroup(group) {
@@ -146,7 +138,6 @@ function showGroups() {
   if (shownGroups === (list?.group ?? null)) return;
   shownGroups = list?.group ?? null;
   $("groups").hidden = !list || list.groups.length < 2;
-  $("groups").classList.toggle("many", list?.groups.length > MANY_GROUPS);
   $("groups").replaceChildren(...(list?.groups ?? []).map(group => {
     const button = document.createElement("button"), count = document.createElement("small");
     count.textContent = `${group.channels.length} channel${group.channels.length === 1 ? "" : "s"}`;
@@ -194,7 +185,7 @@ async function scanChannels() {
   saySound("");
   const { channels, names } = await readChannels();
   if (!channels.length) throw new Error("The radio has no saved channels yet. The guide says how to put them in");
-  const groups = groupChannels(channels, names), wanted = localStorage.getItem(GROUP_STORE), group = groups.find(g => g.name === wanted) ?? groups[0];
+  const groups = groupChannels(channels, names), wanted = localStorage.getItem(GROUP_STORE), group = groups.find(g => g.name === wanted) ?? groups.find(g => g.was.includes(wanted)) ?? groups[0];
   live.startChannels({ groups, group, channels: group.channels, listen: live.list?.listen ?? "12.5", mode: "AUTO" });
   return `Sweeping ${live.what}. Click one to stay on it`;
 }

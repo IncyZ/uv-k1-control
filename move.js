@@ -102,6 +102,7 @@ const CONTROLS = [
   ["squelch", "Squelch 5 dB", "right", 25, ["▼", -5, "Squelch line 5 dB down. In automatic: closer to the noise"], ["▲", 5, "Squelch line 5 dB up. In automatic: further above the noise"]],
   ["jump", "▲▼ key jump", "inside", 59.5, ["−", -1, "▲ and ▼ on the keypad move it less"], ["+", 1, "▲ and ▼ on the keypad move it more"]],
 ];
+const LIVE_JUMP = { row: 61.2, high: 5 };  // on the live spectrum: the strip below its waterfall
 const SIDE_GAP = 8, SIDE_ROOMY = 116, SIDE_TIGHT = 71;  // px free beside the screen
 const LOWEST_DOT = 5;  // px; on a smaller screen the buttons beside it would be too low to click
 
@@ -133,10 +134,11 @@ function placeControls(boxWidth, screenWidth, unitX, unitY) {
   // The two squelch buttons, one above the other, share what is free above the next control.
   const above = (11.5 * unitY - (roomy ? 40 : Math.min(34, rows - 3)) / 2) / 2;
   $("controls").style.setProperty("--pair", `${Math.min(40, above - 3)}px`);
+  $("controls").style.setProperty("--jump", `${Math.min(roomy ? 40 : Math.min(34, rows - 3), link.app ? LIVE_JUMP.high * unitY : 40)}px`);
   $("controls").className = beside ? (roomy ? "beside" : "beside tight") : "";
   [...$("controls").children].forEach((control, i) => {
     const [what, , edge, row] = CONTROLS[i];
-    control.style.top = beside ? `${FRAME + (what === "auto" ? above - 3 : row * unitY)}px` : "";
+    control.style.top = beside ? `${FRAME + (what === "auto" ? above - 3 : (what === "jump" && link.app ? LIVE_JUMP.row : row) * unitY)}px` : "";
     if (edge === "inside") {
       control.querySelectorAll("button").forEach((button, n) => { button.style.left = beside ? `${side + FRAME + (link.app ? JUMP_SPOTS.live : jumpSpot)[n] * unitX}px` : ""; });
       return;
