@@ -1,5 +1,12 @@
 # Changes
 
+## 0.4.2 (26 December 2026)
+
+- Closing Computer sound goes back to the radio's main screen much faster, without a half-drawn screen
+- A new KScope-PC for the radio, 1.0.1+2, in [install](install/README.md). It closes straight to the main screen. If you have 1.0.1x, remove it and install this one. 1.0.1x still works
+- Two spectrum buttons, next to each other: **Spectrum with PC Sound** opens the live spectrum, and **Spectrum** opens the radio's own
+- The Auto / Manual quick button is gone. A / M beside the spectrum does the same
+
 ## 0.4.1 (26 December 2026)
 
 - A new Spectrum app for the radio, in [install](install/README.md): a calmer graph, and static keeps channels open far less. The original still works

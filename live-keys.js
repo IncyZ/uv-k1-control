@@ -10,14 +10,13 @@ const needsBand = () => { if (!live.band) throw new Error("Click one of your fav
 
 // What the quick buttons with the same names do here.
 const LIVE_QUICK = {
-  "Spectrum": sweepLive,
+  "Spectrum with PC Sound": sweepLive,
   "Scan": sweepLive,
   "Squelch −": () => moveLiveSquelch(-1),
   "Squelch +": () => moveLiveSquelch(1),
-  "Auto / Manual": () => live.squelchMode(),
   "FM radio": async () => {
     if (!link.app.fm) await FM_BUTTONS.fmPower();
-    return "FM radio on. Spectrum goes back to the sweep";
+    return "FM radio on. Scan goes back to the sweep";
   },
 };
 

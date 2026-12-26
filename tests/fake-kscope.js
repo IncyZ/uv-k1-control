@@ -38,6 +38,7 @@ class FakeKscopePort {
   take(bytes) {
     if (this.program === "off") return;
     if (this.program === "radio") {
+      if (bytes[0] === 0x55 && bytes[1] === 0xAA) { this.alive = 15; this.nudged ||= bytes[2] === 5; }
       if (bytes[0] === 0xAA && bytes[1] === 0x55) this.radio.press(bytes[3], bytes[2] === 4);
       if (bytes[0] === 0xAB) this.log.push(["to the screen", ...bytes]);
       return;
@@ -121,8 +122,25 @@ class FakeKscopePort {
     this.wave = makeMorse(this.text, { wpm: 15 / faster, pitch: 700 / faster, volume: 0.25, noise: 0.01, tail: 1 });
   }
 
+  // With `changes` the "radio" sends its screen as the real one does (K5VIEWER_Update): what differs from what it sent last, also from
+  // before KScope ran, and one more of the 128 parts in turn. About 3 times a second, or at once when nudged.
+  runChanges() {
+    const now = performance.now(), { screen } = this.radio.frame, moved = this.was && screen.some((b, i) => b !== this.was[i]);
+    if (!(this.alive > 0) || (!this.nudged && !moved && now < (this.nextAt ?? 0))) return;
+    Object.assign(this, { nudged: false, nextAt: now + 330, turn: ((this.turn ?? 0) + 1) % 128 });
+    if (--this.alive === 0) { this.was = null; return; }
+    const parts = [];
+    for (let k = 0; k < 128; k++) {
+      const part = screen.slice(k * 8, k * 8 + 8);
+      if (!this.was || k === this.turn || part.some((b, i) => b !== this.was[k * 8 + i])) parts.push(k, ...part);
+    }
+    this.was = screen.slice();
+    this.send([0xF0, 0xAA, 0x55, 2, parts.length >> 8, parts.length & 255, ...parts, 10]);
+  }
+
   run() {
     if (this.program === "radio") {
+      if (this.changes) return this.runChanges();
       const { frame, view } = this.radio, text = frame.screen.join(), now = performance.now();
       if (view === "fm" ? text === this.shownText : now - (this.shownAt ?? 0) < 60) return;
       this.shownText = text;

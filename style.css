@@ -183,7 +183,7 @@ aside p { color: var(--dim); margin: 0; font-size: 14px; line-height: 1.4; }
 }
 aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-#quick button { min-height: 46px; padding: 4px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+#quick button { min-height: 46px; padding: 4px 0; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; text-wrap: balance; }
 #quick small { margin-top: 2px; color: #7aa2e0; font: 11.5px Consolas, monospace; }
 #quick button.on { background: #15803d; }
 #quick button.on small { color: inherit; }

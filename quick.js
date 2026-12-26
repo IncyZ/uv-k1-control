@@ -599,7 +599,8 @@ class QuickKeys {
 // [name, the radio's own way, what it does, action]
 const QUICK_BUTTONS = [
   ["Main screen", "EXIT", "Leaves the menu, spectrum or FM radio, and stops a scan", q => q.main()],
-  ["Spectrum", "with sound", "Opens the spectrum around the main screen's frequency, with the sound on this computer. F and then 5 on the keypad opens the radio's own spectrum, with the sound on the radio. That also opens here if the radio doesn't have the KScope-PC app", q => openSpectrum(q)],
+  ["Spectrum with PC Sound", "", "Opens the live spectrum around the main screen's frequency, with the sound on this computer. Without the KScope-PC app on the radio, it opens the radio's own spectrum", q => openSpectrum(q)],
+  ["Spectrum", "F 5", "Opens the radio's own spectrum around the main screen's frequency, with the sound on the radio", q => q.spectrum()],
   ["Menu", "MENU", "Opens the radio's menu", q => q.menu()],
   ["Single VFO", "RxMode", "Shows and listens to one frequency", q => q.receiveMode("MAIN ONLY", "Single VFO")],
   ["Dual watch", "RxMode", "Listens to A and B in turn", q => q.receiveMode("DUAL RX RESPOND", "Dual watch")],
@@ -612,7 +613,6 @@ const QUICK_BUTTONS = [
   ["Find signal", "F 4", "Finds the frequency of a strong signal close by", q => q.finder()],
   ["Squelch −", "F ▼", "Lets weaker signals through. On the spectrum it lowers the yellow line", q => q.squelch(false)],
   ["Squelch +", "F ▲", "Blocks more noise. On the spectrum it raises the yellow line", q => q.squelch(true)],
-  ["Auto / Manual", "MENU", "Spectrum squelch: the radio sets the yellow line (A), or you do (M)", q => q.squelchMode()],
   ["Computer sound", "F 7", "Plays the radio's sound on this computer over USB-C, on the main screen's frequency. Needs the Fusion firmware and the KScope-PC app on the radio", q => openSound(q)],
   ["Backlight", "F 8", "Turns the radio's own light on or off", q => q.light()],
 ];
@@ -643,7 +643,8 @@ $("quick").append(...QUICK_BUTTONS.map(([name, keys, about, action]) => {
   const button = document.createElement("button");
   const hint = document.createElement("small");
   hint.textContent = keys;
-  button.append(name, hint);
+  button.append(name);
+  if (keys) button.append(hint);
   button.title = about;
   button.addEventListener("click", () => {
     button.blur();  // so Enter goes to the radio afterwards

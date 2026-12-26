@@ -39,7 +39,7 @@ Click a button for a band, a squelch level or an FM station, and the page presse
 2. Plug the radio in and switch it on.
 3. Open the page.
 4. Click **Connect** and choose the radio.
-5. Click **Spectrum**, or **Computer sound** to listen on the computer.
+5. Click **Spectrum with PC Sound** to see the band and hear it on the computer, or **Spectrum** for the radio's own.
 
 ![The radio's own spectrum on the page](docs/spectrum.png)
 

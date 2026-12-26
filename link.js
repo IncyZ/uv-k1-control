@@ -24,7 +24,7 @@ const FILLING_STATUS = "Getting the radio's screen";
 const VERSION_TRIES = 3, VERSION_RETRY_MS = 2000, VERSION_PAUSE_MS = 400;
 
 // While KScope-PC runs on the radio it has the USB-C port: no screen comes and no keys go. A radio that sends no screen is asked if it is there.
-const APP_ASK_MS = 1500, APP_EVERY_MS = 1000, APP_QUIET_MS = 2500, APP_GONE_MS = 6000;
+const APP_ASK_MS = 1500, APP_EVERY_MS = 1000, APP_GONE_MS = 6000;
 const APP_STATUS = "Computer sound is on";
 
 const APP_PLACES = 96, PLACE_MS = 600;  // for apps in the radio (v7 has 64), and how long it gets to tell what is in one
@@ -192,7 +192,8 @@ class RadioLink {
     }
     const reader = this.reader = port.readable.getReader();
     const writer = this.writer = port.writable.getWriter();
-    let decoder = new FrameDecoder(), scope = new KscopeReader(), lastApp = 0, lastAsk = 0;
+    const decoder = new FrameDecoder();
+    let scope = new KscopeReader(), lastApp = 0, lastAsk = 0, strays = 0;  // strays: screens that came while KScope seemed to run, since it last said something
     const versions = new VersionReader();
     let asked = 0, nextAsk = 0;
     this.firmware = null;
@@ -208,12 +209,21 @@ class RadioLink {
       lastAsk = now;
       writer.write(new Uint8Array(KSCOPE.hello())).catch(() => {});
     };
+    // KScope has closed. The radio only sends what differs from the last screen it sent, also from before KScope, so the decoder kept that.
+    // If it didn't have all of it, because the page was refreshed meanwhile, the rest comes as after any refresh.
+    const afterApp = () => {
+      scope = new KscopeReader();
+      strays = first = frames = since = rests = 0;
+      resting = false;
+      shown = !decoder.missing.size;
+      this.setApp(null);
+    };
     const ping = () => {
       const now = performance.now();
       askApp();
       if (this.app) {
-        if (now - lastApp < APP_QUIET_MS) return;
-        if (now - lastApp > APP_GONE_MS) this.setApp(null);
+        if (now - lastApp < APP_ASK_MS) return;  // KScope takes no notice of it, and a radio that is back may need it
+        if (now - lastApp > APP_GONE_MS) afterApp();
       }
       if (first && !shown && now - first > GIVE_UP_MS) {
         shown = true;
@@ -250,7 +260,7 @@ class RadioLink {
     // After a page refresh the radio may think it is still connected and send only
     // changes, leaving gaps. Nudge it until every part of the screen has arrived.
     const nudge = () => {
-      if (decoder.missing.size && !resting && !this.app) writer.write(NUDGE).catch(() => {});
+      if (this.app ? strays : decoder.missing.size && !resting) writer.write(NUDGE).catch(() => {});
     };
     const askVersion = () => {
       const now = performance.now();
@@ -268,24 +278,29 @@ class RadioLink {
         const { value, done } = await reader.read();
         if (done) break;
         this.onPlace?.(value);
+        let received = null;
         if (this.app || performance.now() - lastFrame > APP_ASK_MS) {
+          let heard = false;
           for (const { state, sound, points, skipped } of scope.feed(value)) {
             lastApp = performance.now();
+            heard = true;
             if (state) this.setApp(state);
             else if (this.app && sound) this.onSound(sound);
             else if (this.app) this.onSweep(points, skipped);
           }
-          if (this.app && performance.now() - lastApp < APP_QUIET_MS) {
+          if (this.app) {
             askApp();  // here as well: a hidden page's timers are slow, and KScope stops if it hears nothing for 5 s
-            decoder = new FrameDecoder();
-            continue;
+            received = decoder.feed(value);
+            strays = heard ? 0 : strays + received.length;
+            if (strays < 2) continue;  // the radio sends no screens while KScope runs, so two are the radio's own again
+            afterApp();
           }
         }
         if (asked && !this.firmware) {
           this.firmware = versions.feed(value);
           if (this.firmware) this.onChange();
         }
-        const received = decoder.feed(value);
+        received ??= decoder.feed(value);
         if (!received.length) continue;
         lastFrame = performance.now();
         first ||= lastFrame;
@@ -295,14 +310,10 @@ class RadioLink {
         this.frameCount += received.length;
         if (!this.missing) shown = true;
         if (!shown) {  // half a screen can't be read, by people or by the buttons
-          if (!this.app) this.set(false, FILLING_STATUS);
+          this.set(false, FILLING_STATUS);
           continue;
         }
         this.frame = received[received.length - 1];
-        if (this.app) {
-          this.setApp(null);
-          scope = new KscopeReader();
-        }
         this.set(true, "Connected");
         this.onChange();
       }

@@ -1,1 +1,1 @@
-globalThis.pageVersion = 20261226014902;  // 04816d2fce32fa46, by tools/make_public.py
+globalThis.pageVersion = 20261226023507;  // 03e484a2ad8bb742, by tools/make_public.py

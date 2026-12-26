@@ -503,7 +503,7 @@ const quickCases = () => [
   quickCase("automatic squelch, furthest already", { view: "spectrum", sense: 0 }, squelchCase(5), (r, s) => [s.ok, r.sense === 0, !r.log.length, s.text.includes("manual")]),
   ...[[1, {}, 85000], [-1, {}, 75000], [1, { lose: [1] }, 85000], [1, { step: 3, jump: 6400, start: 14500000 }, 6800], [1, { jump: 200000 }, 200000], [-1, { jump: 10000 }, 10000]].map(([by, o, jump]) =>
     quickCase(`jump size ${by} ${JSON.stringify(o)}`, { view: "spectrum", step: 9, jump: 80000, ...o }, k => k.jumpSize(by), (r, s) => [s.ok, r.jump === jump])),
-  ...[{}, { lose: [1] }, { late: 1 }, { auto: false }, { auto: false, lose: [1] }].map(o => quickCase(`Auto / Manual ${JSON.stringify(o)}`, { view: "spectrum", ...o }, pressButton("Auto / Manual"), (r, s) => [s.ok, r.view === "spectrum", r.auto === (o.auto === false), s.text.startsWith(r.auto ? "Automatic" : "Manual")])),
+  ...[{}, { lose: [1] }, { late: 1 }, { auto: false }, { auto: false, lose: [1] }].map(o => quickCase(`squelch mode ${JSON.stringify(o)}`, { view: "spectrum", ...o }, k => k.squelchMode(), (r, s) => [s.ok, r.view === "spectrum", r.auto === (o.auto === false), s.text.startsWith(r.auto ? "Automatic" : "Manual")])),
   quickCase("read a band, automatic", { view: "spectrum", countIndex: 0, step: 6, mode: 1, start: 13457500, sense: 2 }, async k => JSON.stringify(await k.readBand()), (r, s) => [s.ok, s.text === '{"from":"134.575","count":128,"step":"6.25","mode":"AM","listen":"25","squelch":{"auto":true,"sense":"STRG"}}', r.log.length === 0]),
   quickCase("read a band, whole MHz, manual", { view: "spectrum", start: 14400000, auto: false, level: -110 }, async k => JSON.stringify(await k.readBand()), (r, s) => [s.ok, s.text.includes('"from":"144.0"'), s.text.includes('{"auto":false,"level":-110}'), r.log.length === 0]),
   quickCase("read a band, manual with no line", { view: "spectrum", auto: false, noLine: true }, async k => JSON.stringify(await k.readBand()), (r, s) => [s.ok, s.text.includes('"level":-122')]),
@@ -530,8 +530,8 @@ const quickCases = () => [
   ...[...Array(8).keys()].flatMap(n => [{ lose: [n + 1] }, { late: n + 1 }]).map(fault => quickCase(`squelch level, key ${JSON.stringify(fault)}`, { view: "spectrum", auto: false, ...fault }, async k => String(await k.setLevel(-116)), (r, s) => [s.ok, r.level === -116, s.text === "-116"])),
   quickCase("my band, level below the noise", { auto: false, floor: -115, level: -100 }, k => k.band(BAND({ auto: false, level: -120 })), (r, s) => [s.ok, r.level === -115, s.text.includes("nearest to -120")]),
   ...[{ sense: 0 }, { auto: false }, { sense: 2 }, ...[1, 2].flatMap(n => [{ view: "spectrum", countIndex: 0, step: 6, mode: 1, start: 13457500, sense: 0, lose: [n] }, { view: "spectrum", countIndex: 0, step: 6, mode: 1, start: 13457500, sense: 0, late: n }])].map(o => quickCase(`my band, automatic ${JSON.stringify(o)}`, o, k => k.band(BAND({ auto: true, sense: "NORM" })), (r, s) => [s.ok, r.auto, r.sense === 1])),
-  quickCase("Auto / Manual from the main screen", {}, pressButton("Auto / Manual"), (r, s) => [s.ok, r.view === "spectrum", !r.auto]),
-  quickCase("Auto / Manual, no squelch level yet", { view: "spectrum", noLine: true }, pressButton("Auto / Manual"), (r, s) => [s.ok, !r.auto, !r.noLine]),
+  quickCase("squelch mode from the main screen", {}, k => k.squelchMode(), (r, s) => [s.ok, r.view === "spectrum", !r.auto]),
+  quickCase("squelch mode, no squelch level yet", { view: "spectrum", noLine: true }, k => k.squelchMode(), (r, s) => [s.ok, !r.auto, !r.noLine]),
   quickCase("backlight", {}, async q => `${await q.light()} ${await q.light()}`, (r, s) => [s.text === "Backlight on Backlight off"]),
   ...[1, 2].map(n => quickCase(`F key ${n} lost`, { lose: [n] }, pressButton("Find signal"), (r, s) => [s.ok, r.view === "finder"])),
 ];

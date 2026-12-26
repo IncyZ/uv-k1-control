@@ -267,6 +267,14 @@ try:
             ev("fakePort.radio = new FakeRadio({ view: 'apps', apps: { 1: 'BroadcastFM', 2: 'KScope-PC' }, v8: true }); fakePort.closes = 'radio'"); print("  the button:", ev("$('status').textContent")); snap("leave"); ev("press(KEY.EXIT); release(KEY.EXIT)"); began = time.time(); wait_for("link.connected", 12); print(f"  the screen is back after {time.time() - began:.1f} s"); time.sleep(1); wait_for("!tuner.busy", 30); time.sleep(.3)
             print("  after EXIT:", ev("[$('quickStatus').textContent, whichScreen(link.frame.screen), JSON.stringify(bandBefore(link.frame.screen)), sessionStorage.getItem('uvk1-return')].join(' | ')"))
         ev("Object.defineProperty(live, 'opening', { get: () => false, set() {}, configurable: true }); 0")
+        # A radio that sends only changes, as the real one: the whole main screen is back soon after KScope, also after a refresh of the page meanwhile.
+        for name, fresh in (("", False), (", page refreshed meanwhile", True)):
+            ev("fakePort.changes = true; fakePort.was = null; fakePort.radio = new FakeRadio({ tuned: { units: 13525000, bands: { F2: { step: 833, mode: 1 } } } }); fakePort.program = 'radio'; fakePort.reset()"); wait_for("link.connected && !link.missing && arrowPage(link.frame.screen) !== null", 20); time.sleep(.5)
+            ev("fakePort.program = 'kscope'"); wait_for("link.app", 12); time.sleep(1.5)
+            if fresh: ev("link.disconnect()"); wait_for("!link.running", 5); ev("void link.connect(false)"); wait_for("link.app", 12); time.sleep(1.5)
+            ev("fakePort.closes = 'radio'; globalThis.partial = 0; globalThis.whole = 0; globalThis.leftAt = performance.now(); link.press = () => {}; globalThis.watch = setInterval(() => { if (!link.connected || !link.frame) return; if (link.frame.screen.join() === fakePort.radio.frame.screen.join()) whole ||= performance.now() - leftAt; else partial++; }, 10); quickButton('Computer sound').click()")
+            wait_for("whole", 25); wait_for("!tuner.busy", 25); time.sleep(1); print(f"back to a radio that sends only changes{name}:", ev(f"clearInterval(watch); delete link.press; [whole < {4000 if fresh else 1500} ? 'soon' : 'SLOW ' + Math.round(whole) + ' ms', 'partial ' + partial, $('quickStatus').textContent].join(' | ')"), flush=True)
+        ev("fakePort.changes = false; fakePort.closes = null")
         # The panel on the radio's own screen: Start, and Listen on what is typed there. Not over the 2-pin cable.
         ev("globalThis.realStart = QuickKeys.prototype.startApp; QuickKeys.prototype.startApp = async () => { fakePort.program = 'kscope'; while (!link.app) await sleep(50); }")
         for id, wanted in (("liveSweep", "live.on"), ("soundListen", "sound.on && sound.byHand && !sound.moving")):
@@ -280,14 +288,14 @@ try:
         print("quiet radio:"); quiet("sweeping"); snap("quiet")
         ev("fakePort.signals = { [live.sweep.units(40)]: -117 }"); wait_for("live.current", 6); time.sleep(.7); quiet("a weak signal"); print("    heard:", ev("[live.open, sound.on, performance.now() - sound.lastAt < 500, live.staying].join()")); time.sleep(3); quiet("still there after 3 s")
         ev("fakePort.signals = { 1: 0 }"); wait_for("live.current === null", 6); time.sleep(1.5); quiet("gone, sweeping"); print("    mode:", ev("fakePort.mode"))
-        click("quickButton('Auto / Manual')"); time.sleep(.3); quiet("manual")
+        click("document.querySelector('.control.auto .nudge')"); time.sleep(.3); quiet("manual")
         for name, js in (("1 dB up", "document.querySelectorAll('.control.squelch .nudge')[1]"), ("5 dB up", "document.querySelectorAll('.control.squelch .nudge')[3]"), ("1 dB down", "document.querySelectorAll('.control.squelch .nudge')[0]"), ("5 dB down", "document.querySelectorAll('.control.squelch .nudge')[2]"), ("5 dB down", "document.querySelectorAll('.control.squelch .nudge')[2]")): click(js); time.sleep(.3); quiet(name)
         time.sleep(6); quiet("lowest, 6 s later"); print("    still sweeping:", ev("[live.sweep.sweeps, live.doubts.size].join()"))
         ev("globalThis.wns = [...document.querySelectorAll('.control.auto .nudge')][1]"); print("  W / N / S from manual:", end="")
         for _ in range(5): click("wns"); time.sleep(.3); print(ev("[live.fixed, live.margin, live.squelchText()].join(' ')"), end=" / ")
         print(); snap("sense"); ev("live.margin = 5; live.squelchMode()"); time.sleep(.3)
         ev("$('soundSquelch').value = -100; $('soundSquelch').dispatchEvent(new Event('input'))"); time.sleep(.8); quiet("slider to -100"); snap("quiet-manual")
-        click("quickButton('Auto / Manual')"); time.sleep(.3); quiet("automatic"); ev("$('soundSquelch').value = -110; $('soundSquelch').dispatchEvent(new Event('input'))"); time.sleep(.3); quiet("slider from automatic"); click("quickButton('Auto / Manual')")
+        click("document.querySelector('.control.auto .nudge')"); time.sleep(.3); quiet("automatic"); ev("$('soundSquelch').value = -110; $('soundSquelch').dispatchEvent(new Event('input'))"); time.sleep(.3); quiet("slider from automatic"); click("document.querySelector('.control.auto .nudge')")
         ev("$('soundMhz').value = '135.25'; $('soundListen').click()"); time.sleep(.6); quiet("Listen"); click("document.querySelectorAll('.control.squelch .nudge')[3]"); time.sleep(.3); quiet("5 dB up there"); ev("setPanelSquelch(-130)")
         ev("fakePort.floor = -120; live.offsets.clear(); live.margin = 12")
         # The keypad and quick buttons while KScope runs. First what works on the live spectrum, then what closes KScope.
@@ -298,10 +306,10 @@ try:
         for d in "1352": key(f"KEY.N{d}")
         keys("typing"); key("KEY.N5"); key("KEY.N0"); time.sleep(.6); keys("typed 135250"); key("KEY.UP"); time.sleep(.5); keys("up"); click("quickButton('Squelch +')"); time.sleep(.2); keys("squelch +"); key("KEY.STAR"); time.sleep(.5); keys("*")
         for d in "145": key(f"KEY.N{d}")
-        key("KEY.MENU"); time.sleep(.5); keys("145 MENU"); click("quickButton('Spectrum')"); time.sleep(.5); keys("Spectrum"); key("KEY.N1"); key("KEY.EXIT"); keys("1 EXIT, still there"); key("KEY.N7"); key("KEY.MENU"); keys("7 MENU")
+        key("KEY.MENU"); time.sleep(.5); keys("145 MENU"); click("quickButton('Spectrum with PC Sound')"); time.sleep(.5); keys("Spectrum"); key("KEY.N1"); key("KEY.EXIT"); keys("1 EXIT, still there"); key("KEY.N7"); key("KEY.MENU"); keys("7 MENU")
         for d in "700000": key(f"KEY.N{d}")
         keys("700 MHz"); wait_for("live.phase === 'run'", 12); click("quickButton('Squelch −')"); time.sleep(.2); keys("squelch −"); key("KEY.UP"); time.sleep(.3); keys("up"); click("quickButton('FM radio')"); time.sleep(.8); keys("FM radio"); print("    FM:", ev("[fakePort.fm, $('fmMhz').textContent].join()")); click("quickButton('Scan')"); time.sleep(.5); keys("Scan")
-        for name, js, done in (("Menu", "click(quickButton('Menu'))", "!!readMenu(link.frame.screen)"), ("MENU key", "KEY.MENU", "!!readMenu(link.frame.screen)"), ("Computer sound", "quickButton('Computer sound')", "whichScreen(link.frame.screen) === 'main'"), ("EXIT key", "KEY.EXIT", "whichScreen(link.frame.screen) === 'main'"), ("F key", "KEY.F", "statusShows(link.frame.screen, F_KEY_ICON)"), ("hold *", "KEY.STAR", "isScanning(link.frame.screen)")):
+        for name, js, done in (("Spectrum", "quickButton('Spectrum')", "whichScreen(link.frame.screen) === 'spectrum'"), ("Menu", "click(quickButton('Menu'))", "!!readMenu(link.frame.screen)"), ("MENU key", "KEY.MENU", "!!readMenu(link.frame.screen)"), ("Computer sound", "quickButton('Computer sound')", "whichScreen(link.frame.screen) === 'main'"), ("EXIT key", "KEY.EXIT", "whichScreen(link.frame.screen) === 'main'"), ("F key", "KEY.F", "statusShows(link.frame.screen, F_KEY_ICON)"), ("hold *", "KEY.STAR", "isScanning(link.frame.screen)")):
             ev("fakePort.closes = null; fakePort.program = 'kscope'; fakePort.reset()"); wait_for("link.app", 12); time.sleep(.3); ev("fakePort.radio = new FakeRadio({}); fakePort.closes = 'radio'")
             if js.startswith("KEY"): key(js, 700 if name.startswith("hold") else 0)
             else: click(js.removeprefix("click(").removesuffix(")") if js.startswith("click(") else js)
@@ -310,7 +318,7 @@ try:
             except Exception as error: result = f"FAILED {error}"
             print(f"  {name} closes KScope: {result} |", ev("$('quickStatus').textContent"), "|", ev("[quickButton('Computer sound').className, $('sound').hidden].join()"), flush=True)
         ev("fakePort.closes = null; fakePort.program = 'kscope'; fakePort.reset()"); wait_for("link.app", 12)
-        for version in ("", "1.0.1", "1.0.1x"):
+        for version in ("", "1.0.1", "1.0.1x", "1.0.1+2"):
             ev(f"sessionStorage.setItem('uvk1-kscope', '{version}')"); ev("press(KEY.EXIT); release(KEY.EXIT)"); time.sleep(5); snap("leave-original"); print(f"it doesn't close, version '{version}':", ev("[!!link.app, leaving, $('status').textContent, $('quickStatus').textContent].join(' | ')"))
     if mode == "radio":
         fake = (pathlib.Path(__file__).resolve().parents[1] / "fake-kscope.js").read_text(encoding="utf-8")

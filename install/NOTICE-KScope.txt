@@ -11,5 +11,5 @@ Licensed under the Apache License, Version 2.0 (LICENSE).
   released, not changed; the one-file page carries the same bytes inside it.
 
 
-Changed for UV-K1 Control on 24 December 2026: see KScope-PC-with-Exit.patch.
+Changed for UV-K1 Control on 24 and 26 December 2026: see KScope-PC-with-Exit.patch.
 This is not an official KScope release.

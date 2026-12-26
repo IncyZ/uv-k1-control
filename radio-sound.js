@@ -5,7 +5,7 @@ const SOUND_STORE = "uvk1-sound";  // what was chosen last
 const SQUELCH_OPEN = -130;         // the lowest place of the squelch: open all the time
 const SOUND_STOPPED_MS = 3000;     // no sound for this long isn't right
 const RETURN_STORE = "uvk1-return";  // set while the page has KScope open, also through a refresh: then it goes to the main screen afterwards
-const VERSION_STORE = "uvk1-kscope";  // the version of the KScope that was started, such as "1.0.1x"
+const VERSION_STORE = "uvk1-kscope";  // the version of the KScope that was started, such as "1.0.1+2". Our own builds have an x or a + in it, and can be closed from here
 const LEAVE_MS = 4000;             // for KScope to close
 const RETURN_MS = 15000;           // for the radio's screen to come back
 const MODES = { FM: [1, 2], WFM: [1, 1], AM: [2, 1], USB: [3, 3] };  // KScope's receiver and filter
@@ -169,8 +169,8 @@ function stopSound(text = "", problem = false) {
 }
 
 // The Computer sound button. From the radio's spectrum it sweeps that band; from the main screen it plays the frequency there first.
-// The Spectrum button. The live spectrum is much the better one: it draws the radio's readings, and not its small screen. The user chose it
-// for this button (2026-12-25). The radio's own is for radios without KScope.
+// The Spectrum with PC Sound button. The live spectrum is much the better one: it draws the radio's readings, and not its small screen. The user chose it
+// (2026-12-25). The radio's own has its button next to it, and opens here on radios without KScope.
 let noKscope = false;
 async function openSpectrum(q) {
   if (link.kind !== "usb" || noKscope) return q.spectrum();
@@ -201,36 +201,36 @@ async function openSound(q, sweepNow = false) {
 }
 
 // Closes KScope. goBack() does the rest once the radio's screen comes: next(), if it is given.
-let afterApp = null, leaving = false;
+let afterLeave = null, leaving = false, leftAt = -Infinity;
 async function leaveApp(next = null) {
   const until = performance.now() + LEAVE_MS;
   if (leaving || !link.app) return;
   leaving = true;
-  afterApp = next;
+  afterLeave = next;
   sessionStorage.setItem(RETURN_STORE, "1");
   sayQuick("Closing KScope…");
   for (let i = 0; link.app && performance.now() < until; i++) {
-    if (i % 10 === 0) link.sendApp(KSCOPE.exit());
+    if (i % 10 === 0) { link.sendApp(KSCOPE.exit()); leftAt = performance.now(); }
     await sleep(100);
   }
   leaving = false;
   if (link.app) {
-    afterApp = null;
+    afterLeave = null;
     const version = sessionStorage.getItem(VERSION_STORE);
     sayQuick("");
     link.appStatus = !version ? "Press EXIT on the radio: its KScope-PC can't be closed from here"
-      : version.endsWith("x") ? `Press EXIT on the radio: KScope-PC ${version} didn't close`
-      : `Press EXIT on the radio: it has KScope-PC ${version}, and only ${version}x can be closed from here`;
+      : /[x+]/.test(version) ? `Press EXIT on the radio: KScope-PC ${version} didn't close`
+      : `Press EXIT on the radio: it has KScope-PC ${version}, and only the KScope-PC that comes with this page can be closed from here`;
   }
 }
 
 // After KScope: to the main screen. The radio itself goes to its list of apps.
 async function goBack() {
-  const kept = sessionStorage.getItem(RETURN_STORE), next = afterApp;
-  afterApp = null;
+  const kept = sessionStorage.getItem(RETURN_STORE), next = afterLeave;
+  afterLeave = null;
   if (kept === null) return;
   for (const until = performance.now() + RETURN_MS; !link.connected || tuner.busy; await sleep(100)) if (link.app || performance.now() > until) return;
-  await sleep(700);  // the EXIT key may still be down
+  if (performance.now() - leftAt > LEAVE_MS) await sleep(700);  // closed on the radio: its EXIT key may still be down
   if (!link.connected || link.app || tuner.busy) return;
   sessionStorage.removeItem(RETURN_STORE);
   if (next) return next();
