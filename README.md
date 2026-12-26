@@ -49,7 +49,7 @@ Nothing is installed on your computer. You can also download this project, unzip
 
 ## Good to know
 
-- **This is an early version.** It is used on a real UV-K1 with v8.0.0 Fusion, on Windows. v7.0.0 Service worked too, but without sound over USB-C, because that edition can't run apps. The 2-pin cable, Mac and Linux are untested.
+- **This is an early version.** It is used on a real UV-K1 with v8.0.0 Fusion, on Windows. The 2-pin cable, Mac and Linux are untested.
 - **It changes your radio's settings**, because it presses its keys, just as you would. The page itself never writes firmware or calibration.
 - **Your data stays with you.** The page sends nothing anywhere. Favourites, stations, recordings and your location are kept in your browser.
 - **It is set up for the UK**: the band buttons, the FM range, the guesses at FM station names, and what each frequency is for.
