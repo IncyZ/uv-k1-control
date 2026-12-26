@@ -109,6 +109,7 @@ async function readChannels() {
 const GROUP_STORE = "uvk1-channel-group";
 const APART_LIST = "WX";  // the scan list with this name has its own group: weather that never stops would hold every sweep
 // Name, what it is, from and up to (units of 10 Hz), and what it was called before.
+const ACARS_CHANNELS = [13152500, 13155000, 13172500, 13182500, 13185000];
 const CHANNEL_GROUPS = [
   ["VHF Airband", "Aircraft, 118 to 137 MHz", 11800000, 13700000, ["Civil air", "Airband", "All"]],
   ["UHF Airband", "Military aircraft, 225 to 400 MHz", 22500000, 40000000, ["Military air"]],
@@ -120,8 +121,8 @@ const CHANNEL_GROUPS = [
 
 // The groups that divide these channels, by frequency: every channel is in one of them only. names: scan list -> its name.
 function groupChannels(channels, names = new Map()) {
-  const apart = c => names.get(c.list) === APART_LIST, placeOf = c => apart(c) ? "Weather" : CHANNEL_GROUPS.find(([, , from, to]) => c.units >= from && c.units < to)?.[0] ?? "Others";
-  const groups = [...CHANNEL_GROUPS.map(([name, about, , , was = []]) => ({ name, about, was })), { name: "Others", about: "All that is in none of the other groups", was: [] },
+  const apart = c => names.get(c.list) === APART_LIST, placeOf = c => apart(c) ? "Weather" : ACARS_CHANNELS.includes(c.units) ? "ACARS" : CHANNEL_GROUPS.find(([, , from, to]) => c.units >= from && c.units < to)?.[0] ?? "Others";
+  const groups = [...CHANNEL_GROUPS.map(([name, about, , , was = []]) => ({ name, about, was })), { name: "ACARS", about: "Text messages from aircraft, 131.525 to 131.850 MHz. Stay on one and click Decode message to read them", was: [] }, { name: "Others", about: "All that is in none of the other groups", was: [] },
     { name: "Weather", about: `Weather and airfield information that never stops, so it is only in this group. The radio's own scan list ${APART_LIST}`, was: [APART_LIST], constant: true }];
   return groups.map(group => ({ ...group, channels: channels.filter(c => placeOf(c) === group.name) })).filter(g => g.channels.length);
 }

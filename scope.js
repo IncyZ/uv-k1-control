@@ -37,6 +37,7 @@ const CIVIL_AIR_END = 13700000;          // KScope listens in AM by itself up to
 const LIVE_TEXT = 0.65, LEAST_CAP = 9;  // of the size of the radio's own characters, but no smaller than this many px
 const LIVE_GRAPH = { top: 20, bottom: 27.6, fall: 28.4, end: { band: 58.4, list: 60.6 } };  // rows of the radio's screen, which has the same size. The squelch line is level with its buttons, and below a band is room for the − and + of the jump (move.js)
 const LOW_TEXT = 2.2;  // below the waterfall, as large as the names in it
+const PAST_LINE = [0.12, 0.4];  // how bright the thin line through the marks of one frequency is, from the oldest call to one just now
 const NAMED_AGAIN = 8;  // rows between two of the same name in one column
 const HEAT = [[0, [10, 32, 78]], [0.12, [58, 108, 205]], [0.3, [150, 205, 255]], [0.5, [255, 255, 255]], [0.7, [255, 226, 60]], [1, [255, 90, 40]]];
 
@@ -953,6 +954,19 @@ function drawPast(ctx, { band, unitX, unitY, place, dim, bright, measure }) {
   const first = PAST_ROWS - 1 - newest % PAST_ROWS, size = high * PAST_ROW_MS / PAST_MS, start = fall * unitY - (1 - now / PAST_ROW_MS % 1) * size;
   ctx.drawImage(strip.canvas, 0, first, wide, PAST_ROWS - first, 0, start, wide, (PAST_ROWS - first) * size);
   if (first) ctx.drawImage(strip.canvas, 0, 0, wide, first, 0, start + (PAST_ROWS - first) * size, wide, first * size);
+  // A thin line on each frequency that was listened to, from the spectrum down to its oldest mark: it goes when that does.
+  const columns = new Map();
+  for (const { units, from, to } of past.calls) {
+    const column = columns.get(units);
+    if (column) column.oldest = Math.min(column.oldest, from); else columns.set(units, { newest: to, oldest: from });
+  }
+  for (const [units, { newest: last, oldest }] of columns) {
+    const x = place(units);
+    if (x < 0 || x > wide) continue;
+    const [faint, clear] = PAST_LINE;
+    ctx.fillStyle = `rgba(150, 200, 255, ${faint + (clear - faint) * Math.max(0, 1 - (now - last) / PAST_MS)})`;
+    ctx.fillRect(x - 0.05 * unitX, fall * unitY, Math.max(1, 0.1 * unitX), y(oldest) - fall * unitY);
+  }
   // The name or frequency beside each signal that was listened to, the newest first, where there is room: at its other side, or as the radio has it, if need be.
   const taken = [], marks = [], overlap = (a, b) => a.left < b.right && b.left < a.right && Math.abs(a.middle - b.middle) < b.near;
   for (const { units, from, to, over } of past.calls) {

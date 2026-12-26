@@ -1,5 +1,13 @@
 # Changes
 
+## 0.4.9 (26 December 2026)
+
+- Scan my channels has a group **ACARS**, for the text messages of aircraft: 131.525, 131.550, 131.725, 131.825 and 131.850 MHz, if they are saved in your radio
+- A thin line in the waterfall joins the marks of one frequency. It fades when nothing more is heard there, and goes with the last mark
+- The Message decoder also has 131.850 MHz
+- The quick button Save channels now says "to a file", like "from a file" under Load channels
+- The text under the Signal meter always has room for two lines, so what is below it no longer jumps up and down
+
 ## 0.4.8 (26 December 2026)
 
 - **Wait** now also counts for a short call that had ended before the page could hear it, and a weak call is no longer cut off after 2.5 seconds. The top right of the screen shows LISTENING, WAIT with the seconds left, or ONLY STATIC

@@ -248,6 +248,7 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 .slide { display: grid; grid-template-columns: 58px 1fr 62px; align-items: center; gap: 8px; min-height: 28px; color: var(--dim); font-size: 14px; }
 .slide input, .slide meter { width: 100%; margin: 0; }
 .slide span { text-align: right; font-variant-numeric: tabular-nums; }
+#soundStatus { min-height: 2lh; } /* always room for two lines, so that nothing below it moves */
 #soundStatus.problem { color: #fbbf24; }
 #soundNames { list-style: none; margin: 4px 0 0; padding: 0; font-weight: 600; }
 #soundNames li { padding: 3px 0; }
