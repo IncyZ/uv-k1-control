@@ -142,11 +142,16 @@ try:
             print(f"  {time.time() - start:.1f}s  {ev('$(`quickStatus`).textContent')}"); shot("p_done.png")
         ev("fakeRadio.view = 'main'; fakeRadio.show()")
         for i, name in enumerate(ev("QUICK_BUTTONS.map(b => b[0])") if "quick" in sys.argv else []):
+            ev("keyMapBox.open && keyMapBox.close(); if (!globalThis.savedFiles) { globalThis.savedFiles = []; download = async (blob, name) => { const text = await blob.text(); savedFiles.push(name.replace(/\\d/g, '0') + ' ' + text.split('\\r\\n').slice(1).join(' / ')); }; }")
             mouse(f"document.querySelectorAll('#quick button')[{i}]", .01); start = time.time(); time.sleep(.05)
             while ev("tuner.busy") and time.time() - start < 15: time.sleep(.03)
             print(f"  quick {time.time() - start:.1f}s  {name}: {ev('$(`quickStatus`).textContent')} | problem {ev('!$(`quickDetails`).hidden')} | {ev('fakeRadio.view')} | arrows {ev('fakeRadio.jump / 100')}k")
             if name == "Lock keys": mouse(f"document.querySelectorAll('#quick button')[{i}]", .01); time.sleep(1.5); print("    again:", ev("$('quickStatus').textContent"))
         if "quick" in sys.argv:
+            ev("fakeRadio.view = 'spectrum'; fakeRadio.show()"); time.sleep(.3); mouse("quickButton('Save channels')", .01); time.sleep(.1)
+            while ev("tuner.busy"): time.sleep(.05)
+            time.sleep(.2); print("  saved channels, twice:", ev("savedFiles.join(' | ') + ' | ' + $('quickStatus').textContent")); mouse("quickButton('Key map')", .01); time.sleep(.1)
+            while ev("tuner.busy"): time.sleep(.05)
             show = lambda: ev("[keyMapBox.open, keyMapBox.querySelectorAll('.key').length, keyMapBox.querySelectorAll('tr').length, [...keyMapBox.querySelectorAll('.v')].filter(v => v.textContent).length, keyMapBox.querySelector('p').textContent, keyMapBox.scrollWidth <= keyMapBox.clientWidth].join(' | ')")
             print("  key map:", show()); shot("q_keymap.png"); ev("keyMapBox.scrollTop = 1500"); time.sleep(.2); shot("q_keymap2.png")
             was = ev("fakeRadio.log.length"); key("5", "Digit5"); [call("Input.dispatchKeyEvent", type=t, key="Escape", code="Escape", windowsVirtualKeyCode=27) for t in ("rawKeyDown", "keyUp")]; time.sleep(.3); print("  key map, after 5 and Esc: keys to the radio, open:", ev("fakeRadio.log.length") - was, ev("keyMapBox.open"))

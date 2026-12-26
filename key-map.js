@@ -242,18 +242,24 @@ function showKeyMap(read, when = new Date()) {
 // A click beside the window closes it too.
 keyMapBox.addEventListener("click", event => { if (event.target === keyMapBox) keyMapBox.close(); });
 
-// For the quick button. The radio doesn't answer while an app such as its spectrum is open, and only then is the main screen needed.
-async function openKeyMap(keys) {
+// Asks the radio something. It doesn't answer while an app such as its spectrum is open, and only then is the main screen needed.
+async function askOnMain(keys, step, question) {
   const { tuner } = keys, { link } = tuner;
-  tuner.onStep("reading the settings");
-  let read = whichScreen(link.frame.screen) === "main" ? await readRadioSettings(link) : null;
-  if (!read) {
+  tuner.onStep(step);
+  let answer = whichScreen(link.frame.screen) === "main" ? await question() : null;
+  if (!answer) {
     await keys.main();
-    tuner.onStep("reading the settings");
+    tuner.onStep(step);
     await sleep(SETTLE_MS);
-    read = await readRadioSettings(link);
+    answer = await question();
   }
   if (!link.connected) throw new Error("The connection was lost before that was finished");
+  return answer;
+}
+
+// For the quick button.
+async function openKeyMap(keys) {
+  const { link } = keys.tuner, read = await askOnMain(keys, "reading the settings", () => readRadioSettings(link));
   showKeyMap(read);
   return read?.settings ? "Key map open, with the settings read from the radio" : "Key map open, but the settings couldn't be read";
 }

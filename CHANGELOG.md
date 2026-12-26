@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.6 (26 December 2026)
+
+- A new quick button, **Save channels**: saves the channels stored in your radio as a CSV file that the program CHIRP opens. It only reads the radio
+
 ## 0.4.5 (26 December 2026)
 
 - **Scan my channels** gets through your channels much faster when the squelch is set low. Static reads differently on every channel while the radio listens, and one value for them all let it hold some of them for up to 24 seconds. The page now learns it for each channel, and a stop on nothing but static ends after about a second

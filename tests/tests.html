@@ -26,6 +26,7 @@
 <script src="../buttons.js"></script>
 <script src="fake-memory.js"></script>
 <script src="../key-map.js"></script>
+<script src="../save-channels.js"></script>
 <script src="../quick.js"></script>
 <script src="../strength.js"></script>
 <script>const openSpectrum = q => q.spectrum();  // the page's own is in radio-sound.js, and this is what it does without KScope</script>
@@ -392,6 +393,16 @@ check("quick: captured main screen's step and bandwidth", mainSettings(real("nor
   check("key map: every menu number once", numbers, Array.from({ length: 85 }, (_, i) => i + 1));
   check("key map: numbers without a setting", numbers.filter(n => set[n] === undefined && b[n] === undefined), [15, 16, 17, 52, 73, 82, 85]);
   check("key map: its questions", [askMemoryPacket(0xA000, 32).length, [...askMemoryPacket(0xA0A8, 8)].slice(4, 12).map((v, i) => v ^ REPLY_MASK[i])], [20, [0x1B, 5, 8, 0, 0xA8, 0xA0, 8, 0]]);
+}
+{
+  const long = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24], name = text => [...text.padEnd(16, "\0")].map(c => c.charCodeAt(0));
+  const line = (units, shift, rest, text = "", marks = [2, 0]) => chirpLine(7, [...long(units), ...long(shift), ...rest], name(text), marks);
+  check("channels for CHIRP: airband, 8.33k", line(11800833, 0, [0, 0, 0, 0x10, 4, 0, 6, 0], "Air 1"), "7,Air 1,118.008330,,0.000000,,88.5,88.5,023,NN,023,Tone->Tone,AM,8.33,,0.02W,");
+  check("channels for CHIRP: a repeater, narrow, with tones", line(14575000, 60000, [12, 12, 0x11, 2, 2 | 7 << 2, 0, 4, 0], 'GB3,"X"', [2, 3]), '7,"GB3,""X""",145.750000,-,0.600000,TSQL,100.0,100.0,023,NN,023,Tone->Tone,NFM,12.50,,5.0W,Scan list 3');
+  check("channels for CHIRP: other tones", [[12, 0, 0, 1], [0, 12, 0x10, 0], [0, 12, 0x12, 0], [4, 4, 0x33, 0], [12, 4, 0x21, 0], [255, 255, 255, 0]].map(rest => line(43350000, 0, [...rest, 0, 0, 5, 0]).split(",").slice(5, 12).join(" ")),
+    [" 88.5 88.5 023 NN 023 Tone->Tone", "Tone 100.0 88.5 023 NN 023 Tone->", "Cross 100.0 88.5 023 NN 023 Tone->DTCS", "DTCS 88.5 88.5 032 RR 032 DTCS->DTCS", "Cross 88.5 100.0 032 NN 023 DTCS->Tone", " 88.5 88.5 023 NN 023 Tone->Tone"]);
+  check("channels for CHIRP: modes", [0, 2, 0x10, 0x12, 0x20, 0x22, 0x50].map(m => line(2700000, 0, [0, 0, 0, m & 0xF0, m & 2, 0, 0, 0]).split(",")[12]), ["FM", "NFM", "AM", "NAM", "USB", "USB", "FM"]);
+  check("channels for CHIRP: nothing there", [line(0, 0, [0, 0, 0, 0, 0, 0, 0, 0]), line(0xFFFFFFFF, 0, Array(8).fill(255)), line(14550000, 0, [0, 0, 0, 0, 0, 0, 0, 0], "gone", [255, 255]), line(14550000, 0, [0, 0, 0, 0, 0, 0, 0, 0], "gone", [7, 0])], [null, null, null, null]);
 }
 check("apps: the question about place 15", [...askAppPacket(14)], [171, 205, 6, 0, 38, 107, 22, 230, 32, 145, 50, 198, 220, 186]);
 {
