@@ -11,6 +11,7 @@
 <script src="fake-memory.js"></script>
 <script src="../key-map.js"></script>
 <script src="../save-channels.js"></script>
+<script src="../load-channels.js"></script>
 <script>
 "use strict";
 let failed = 0;
@@ -111,8 +112,22 @@ const size = list => Math.sqrt(list.reduce((a, v) => a + v * v, 0) / list.length
   check("the memory isn't told without asking for the version first", [await link.ask(askMemoryPacket(0xA000, 16), new MemoryReader()), port.reads.length], [null, 0]);
   const told = await readRadioSettings(link);
   check("the settings, though one answer got lost", [told.firmware, told.vfo, told.channel, told.dial.mhz, told.settings[54], told.settings[23]], ["F4HWN v8.0.0", "A", null, "145.500", "4", "Monitor"]);
-  const parts = [], channels = await readStoredChannels(link, part => parts.push(part));
+  const parts = [], channels = { lines: chirpLines((await readChannelMemory(link, part => parts.push(part))).memory) };
   check("the channels for CHIRP, and only the parts in use are read", [channels.lines, parts, port.reads.filter(([address]) => address < 0x8000)], [["12,,118.008330,,0.000000,Cross,88.5,88.5,023,NN,032,->DTCS,AM,8.33,,0.02W,Scan list 5"], [0], [[128, 64], [0x4080, 64]]]);
+  {
+    // Loading a file: 11 new ones, channel 12 changed, and one that isn't in the file.
+    const file = readChannelFile(["# Scan list 5 (NEW): The new list", CHIRP_HEAD, ...Array.from({ length: 12 }, (_, i) => `${i + 1},"Name, ${i + 1}",${118 + i}.000000,,0.000000,,88.5,88.5,023,NN,023,Tone->Tone,NAM,25.00,,0.02W,Scan list 5 (NEW): test`)].join("\n"));
+    port.memory.set([...port.memory.slice(11 * 16, 11 * 16 + 16)], 500 * 16); port.memory.set([1, 0], 0x8000 + 1000);
+    const before = port.memory.slice(), read = await readChannelMemory(link, () => {}, true), outside = m => [...m.slice(0x8800, 0x880E), ...m.slice(0x886E)].join();
+    const plan = planChannels(read.memory, file, true), pieces = changedPieces(read.memory, plan.next);
+    check("loading: what will change", [plan.added, plan.changed, plan.same, plan.extra, plan.lists], [11, 1, 0, 1, [["NEW", 12]]]);
+    port.writes = [];
+    await writePieces(link, pieces);
+    check("loading: written, though an answer got lost", [port.memory.slice(0, 0x8800).every((b, i) => b === plan.next[i]), port.writes.length], [true, pieces.length + 1]);
+    check("loading: nothing else is touched", [outside(port.memory) === outside(before), port.writes.every(([at, size]) => at + size <= 0x8800 || (at >= 0x880E && at + size <= 0x886E))], [true, true]);
+    check("loading: read again it is the file", chirpLines((await readChannelMemory(link)).memory).map(l => l.split(": ")[0]).at(-1), '12,"Name, 12",129.000000,,0.000000,,88.5,88.5,023,NN,023,Tone->Tone,NAM,25.00,,0.02W,Scan list 5 (NEW)');
+    check("loading: the same file again changes nothing", changedPieces((await readChannelMemory(link, () => {}, true)).memory, planChannels(port.memory.slice(0, MEMORY_END), file, true).next).length, 0);
+  }
   check("the power-on password isn't read", port.reads.filter(([address, size]) => address < 0xA0B4 && address + size > 0xA0B0), []);
   port.memory = null;
   port.program = "kscope";

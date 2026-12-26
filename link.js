@@ -29,6 +29,7 @@ const APP_STATUS = "Computer sound is on";
 
 const APP_PLACES = 96;  // for apps in the radio (v7 has 64)
 const ANSWER_MS = 600, ANSWER_TRIES = 4;  // how long the radio gets to answer a question
+const WRITE_MS = 6000;  // and to write: it may have to erase a piece of its memory first, a few times
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -135,10 +136,10 @@ class RadioLink {
   }
 
   // Sends a question. Resolves to the first answer that is right, or null if none comes.
-  async ask(packet, reader, right = () => true) {
+  async ask(packet, reader, right = () => true, ms = ANSWER_MS) {
     if (!this.connected || !this.writer) return null;
     try {
-      return await Promise.race([sleep(ANSWER_MS).then(() => null), new Promise(resolve => {
+      return await Promise.race([sleep(ms).then(() => null), new Promise(resolve => {
         this.onAnswer = data => { const answer = reader.feed(data); if (answer && right(answer)) resolve(answer); };
         this.writer.write(packet).catch(() => {});
       })]);
@@ -171,6 +172,21 @@ class RadioLink {
       await this.ask(ASK_VERSION, new VersionReader());  // the radio may have been switched off and on
     }
     return null;
+  }
+
+  // Writes in the radio's stored channels, and nowhere else. True once the radio says it is done. Needs askVersion() first.
+  async writeChannels(address, bytes) {
+    const packet = writeChannelsPacket(address, bytes);
+    for (let i = 0; i < ANSWER_TRIES && this.connected; i++) {
+      if (await this.ask(packet, new WrittenReader(), a => a.address === address, WRITE_MS)) return true;
+      await this.ask(ASK_VERSION, new VersionReader());
+    }
+    return false;
+  }
+
+  // As if switched off and on. The connection goes, and comes back by itself.
+  restartRadio() {
+    if (this.connected && this.writer) this.writer.write(RESTART).catch(() => {});
   }
 
   // Commands for KScope, only while it is there.

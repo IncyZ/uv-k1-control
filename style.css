@@ -113,7 +113,10 @@ main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; paddi
 #groups { flex: 1 0 100%; order: -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #groups[hidden] { display: none; }
 #groups button { flex: 0 1 132px; min-height: 46px; padding: 4px 6px; background: #262a32; border: 1px solid #353b46; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 1.2; }
+#groups.many { gap: 6px; }
+#groups.many button { flex-basis: 92px; min-height: 36px; padding: 2px 4px; font-size: 12px; }
 #groups small { margin-top: 2px; color: #7aa2e0; font: 11.5px Consolas, monospace; }
+#groups.many small { margin-top: 0; font-size: 10.5px; }
 #groups button.on { background: #15803d; }
 #groups button.on small { color: inherit; }
 /* Those are for a band. */
@@ -288,6 +291,17 @@ small { display: block; margin-top: 3px; color: #8494b0; font-weight: 400; font-
 kbd { display: inline-block; min-width: 18px; padding: 0 5px; background: #262a32; border: 1px solid #353b46; border-radius: 4px; color: var(--text); font: 12px/1.4 Consolas, monospace; text-align: center; }
 
 /* The key map */
+#loadChannels { box-sizing: border-box; width: min(680px, 100vw - 24px); max-height: calc(100vh - 24px); padding: 20px 26px; border: 1px solid #353b46; border-radius: 12px; background: var(--bg); color: var(--text); line-height: 1.45; }
+#loadChannels::backdrop { background: rgb(0 0 0 / .6); }
+#loadChannels h2 { margin: 0; font-size: 22px; }
+#loadChannels p { margin: 12px 0; color: var(--dim); }
+#loadChannels .loadStatus { min-height: 22px; color: var(--text); }
+#loadChannels .problem { color: #fbbf24; }
+#loadChannels td { padding: 3px 14px 3px 0; }
+#loadChannels .n { text-align: right; font-weight: 600; }
+#loadChannels label { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+#loadChannels .buttons { display: flex; gap: 10px; justify-content: flex-end; }
+#loadChannels [hidden] { display: none; }
 #keyMap { box-sizing: border-box; width: min(1300px, 100vw - 24px); max-width: none; max-height: calc(100vh - 24px); padding: 0 26px 26px; border: 1px solid #353b46; border-radius: 12px; background: var(--bg); color: var(--text); line-height: 1.45; }
 #keyMap::backdrop { background: rgb(0 0 0 / .6); }
 #keyMap header { position: sticky; top: 0; gap: 10px; margin: 0 -26px; padding: 14px 26px; }

@@ -100,6 +100,7 @@ async function readChannels() {
 // ---- Groups ----
 
 const GROUP_STORE = "uvk1-channel-group";
+const MANY_GROUPS = 12;  // more get smaller buttons
 const EVERY_LIST = 25;  // a channel that is in all of the radio's scan lists
 // Codes of military airfields in the UK, and words for the others who are military.
 const MILITARY_CODE = /\bEG[DOQUVWXY][A-Z]\b/, MILITARY_WORD = /\b(?:Mil|Military|RAF|RAFAT|Nato|Red Arrows)\b/i;
@@ -125,8 +126,9 @@ function groupChannels(channels, names = new Map()) {
   if (split) groups.push(["Civil air", "Aircraft channels that aren't military", c => own.some(([o, m]) => o === c && !m)],
     ["Military air", STATIONS.length ? "225 to 400 MHz, and the channels of military airfields and controllers between 118 and 137 MHz" : "225 to 400 MHz. Load a list of station names to find the military ones between 118 and 137 MHz too", c => own.some(([o, m]) => o === c && m)]);
   groups.push(...bands, ["Others", "All that is in none of the other groups", c => !air(c) && !bands.some(([, , test]) => test(c))]);
+  const titles = listTitles();
   for (let n = 1; n < EVERY_LIST; n++) {
-    if (channels.some(c => c.list === n)) groups.push([names.get(n) || `List ${n}`, `The radio's own scan list ${n}`, c => c.list === n || c.list === EVERY_LIST]);
+    if (channels.some(c => c.list === n)) groups.push([names.get(n) || `List ${n}`, `${titles[names.get(n)] ? `${titles[names.get(n)]}. ` : ""}The radio's own scan list ${n}`, c => c.list === n || c.list === EVERY_LIST]);
   }
   const made = groups.map(([name, about, test]) => ({ name, about, channels: channels.filter(test) })).filter(g => g.channels.length && g.channels.length < channels.length);
   return [{ name: "All", about: "Every channel saved in the radio", channels }, ...made];
@@ -144,6 +146,7 @@ function showGroups() {
   if (shownGroups === (list?.group ?? null)) return;
   shownGroups = list?.group ?? null;
   $("groups").hidden = !list || list.groups.length < 2;
+  $("groups").classList.toggle("many", list?.groups.length > MANY_GROUPS);
   $("groups").replaceChildren(...(list?.groups ?? []).map(group => {
     const button = document.createElement("button"), count = document.createElement("small");
     count.textContent = `${group.channels.length} channel${group.channels.length === 1 ? "" : "s"}`;

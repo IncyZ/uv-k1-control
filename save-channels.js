@@ -11,7 +11,7 @@ const CHIRP_POWERS = ["0.02W", "0.02W", "0.125W", "0.25W", "0.5W", "1.0W", "2.0W
 const noChannel = mark => (mark & 7) === 7;  // the radio's bands are 0 to 6, and 7 means that nothing is stored there
 
 // One line of the file, or null if nothing is stored there. number counts from 1.
-function chirpLine(number, record, nameBytes, marks) {
+function chirpLine(number, record, nameBytes, marks, listName = "") {
   const long = at => (record[at] | record[at + 1] << 8 | record[at + 2] << 16 | record[at + 3] << 24) >>> 0;
   const units = long(0), shift = long(4), [receive, send, kinds, way, bits, , step] = record.slice(8);
   if (!units || units === 0xFFFFFFFF || noChannel(marks[0])) return null;
@@ -26,41 +26,77 @@ function chirpLine(number, record, nameBytes, marks) {
     tx.kind === "Tone" ? tx.value : "88.5", rx.kind === "Tone" ? rx.value : "88.5", tx.kind === "DTCS" ? tx.value : "023", `${tx.way ?? "N"}${rx.way ?? "N"}`,
     rx.kind === "DTCS" ? rx.value : "023", tx.kind || rx.kind ? `${tx.kind}->${rx.kind}` : "Tone->Tone",
     CHIRP_MODES[(way >> 4) * 2 + (bits & 2 ? 1 : 0)] ?? "FM", (DIAL_STEPS[step] ?? 2.5).toFixed(2), "", CHIRP_POWERS[bits >> 2 & 7],
-    list >= 1 && list <= 24 ? `Scan list ${list}` : list === 25 ? "All scan lists" : ""];
+    list >= 1 && list <= 24 ? `Scan list ${list}${listName ? ` (${listName})` : ""}` : list === ALL_LISTS ? "All scan lists" : ""];
   return fields.map(field => /[",]/.test(field) ? `"${String(field).replaceAll('"', '""')}"` : field).join();
 }
 
-// { firmware, lines }, lines being null if they can't be read, or null if the radio doesn't answer. Places that were marked as empty aren't read.
-async function readStoredChannels(link, onPart = () => {}) {
+const ALL_LISTS = 25;  // a channel that is in all of them
+const LIST_TITLES_STORE = "uvk1-list-titles";  // what the scan lists' three letters stand for, by the last file that said so
+const LIST_NAMES_AT = 0x880E, LIST_NAMES = 24, MEMORY_END = LIST_NAMES_AT + LIST_NAMES * 4;  // 4 bytes each, 3 letters
+
+// { list name: what it is }
+function listTitles() {
+  try { return JSON.parse(localStorage.getItem(LIST_TITLES_STORE)) ?? {}; } catch { return {}; }
+}
+
+const listNameOf = (memory, n) => { const at = LIST_NAMES_AT + (n - 1) * 4; return String.fromCharCode(...memory.slice(at, at + 3).filter(b => b > 32 && b < 127)); };
+
+// { firmware, memory }, with the part of the radio's memory that holds the channels, or memory null if it can't be read. Null if the radio
+// doesn't answer. Places that are marked as empty aren't read, and stay 255, unless all is true.
+async function readChannelMemory(link, onPart = () => {}, all = false) {
   const firmware = await link.askVersion();
   if (!firmware) return null;
-  if (!(Number(firmware.match(/^F4HWN v(\d+)/)?.[1]) >= 7)) return { firmware, lines: null };
-  const bytes = new Map(), read = async (from, size) => {
+  if (!(Number(firmware.match(/^F4HWN v(\d+)/)?.[1]) >= 7)) return { firmware, memory: null };
+  const memory = new Uint8Array(MEMORY_END).fill(255), read = async (from, size) => {
     const data = await link.readMemory(from, size);
-    data?.forEach((byte, i) => bytes.set(from + i, byte));
+    if (data) memory.set(data, from);
     return !!data;
   };
-  const slice = (from, size) => Array.from({ length: size }, (_, i) => bytes.get(from + i));
-  for (let at = 0; at < STORED_CHANNELS * 2; at += CHANNEL_READ) if (!await read(CHANNEL_MARKS_AT + at, CHANNEL_READ)) return { firmware, lines: null };
-  const used = Array.from({ length: STORED_CHANNELS }, (_, k) => k).filter(k => !noChannel(bytes.get(CHANNEL_MARKS_AT + k * 2)));
+  for (let at = 0; at < STORED_CHANNELS * 2; at += CHANNEL_READ) if (!await read(CHANNEL_MARKS_AT + at, CHANNEL_READ)) return { firmware, memory: null };
+  if (!await read(LIST_NAMES_AT, 64) || !await read(LIST_NAMES_AT + 64, 32)) return { firmware, memory: null };
+  const used = Array.from({ length: STORED_CHANNELS }, (_, k) => k).filter(k => all || !noChannel(memory[CHANNEL_MARKS_AT + k * 2]));
   const parts = [...new Set(used.map(k => k * 16 - k * 16 % CHANNEL_READ))];
   for (const [i, at] of parts.entries()) {
     onPart(i / parts.length);
-    if (!await read(at, CHANNEL_READ) || !await read(CHANNEL_NAMES_AT + at, CHANNEL_READ)) return { firmware, lines: null };
+    if (!await read(at, CHANNEL_READ) || !await read(CHANNEL_NAMES_AT + at, CHANNEL_READ)) return { firmware, memory: null };
   }
-  return { firmware, lines: used.map(k => chirpLine(k + 1, slice(k * 16, 16), slice(CHANNEL_NAMES_AT + k * 16, 16), slice(CHANNEL_MARKS_AT + k * 2, 2))).filter(Boolean) };
+  return { firmware, memory };
+}
+
+// The lines of the file for all channels in that memory.
+function chirpLines(memory) {
+  const part = (from, size) => Array.from(memory.slice(from, from + size));
+  return Array.from({ length: STORED_CHANNELS }, (_, k) => {
+    const marks = part(CHANNEL_MARKS_AT + k * 2, 2), name = marks[1] >= 1 && marks[1] <= LIST_NAMES ? listNameOf(memory, marks[1]) : "";
+    return chirpLine(k + 1, part(k * 16, 16), part(CHANNEL_NAMES_AT + k * 16, 16), marks, name);
+  }).filter(Boolean);
+}
+
+// Saves them, and gives the file's name.
+function downloadChannels(lines, what = "channels") {
+  const now = new Date(), two = n => String(n).padStart(2, "0");
+  const name = `uvk1-${what}-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.csv`;
+  // Lines that start with # are remarks, also for CHIRP.
+  const titles = listTitles(), remarks = Object.keys(titles).map(t => [t, lines.map(l => l.match(/\bScan list (\d+) \((.{1,3})\)/)).find(m => m?.[2] === t)?.[1]]).filter(([, n]) => n).map(([t, n]) => `# Scan list ${n} (${t}): ${titles[t]}`);
+  download(new Blob([[...remarks, CHIRP_HEAD, ...lines].join("\r\n"), "\r\n"], { type: "text/csv" }), name);
+  return name;
+}
+
+const channelCount = n => `${n} channel${n === 1 ? "" : "s"}`;
+
+// Asks for the memory from the main screen, and explains if that fails.
+async function askChannelMemory(keys, all) {
+  const { tuner } = keys, { link } = tuner;
+  const read = await askOnMain(keys, "reading the channels", () => readChannelMemory(link, part => tuner.onStep(`reading the channels, ${Math.round(part * 100)}%`), all));
+  if (read && !read.memory && !/^F4HWN v([7-9]|\d\d)/.test(read.firmware)) throw new Error(`This radio has ${read.firmware}. The channels can only be read from F4HWN v7 or newer`);
+  return read;
 }
 
 // For the quick button.
 async function saveChannels(keys) {
-  const { tuner } = keys, { link } = tuner;
-  const read = await askOnMain(keys, "reading the channels", () => readStoredChannels(link, part => tuner.onStep(`reading the channels, ${Math.round(part * 100)}%`)));
-  if (read && !read.lines && link.connected && !/^F4HWN v([7-9]|\d\d)/.test(read.firmware)) throw new Error(`This radio has ${read.firmware}. The channels can only be read from F4HWN v7 or newer`);
-  if (!read?.lines) throw new Error("The radio didn't send all its channels. Nothing was saved. Try again");
-  const { lines } = read;
+  const read = await askChannelMemory(keys, false);
+  if (!read?.memory) throw new Error("The radio didn't send all its channels. Nothing was saved. Try again");
+  const lines = chirpLines(read.memory);
   if (!lines.length) return "There are no channels saved in this radio, so there is nothing to save";
-  const now = new Date(), two = n => String(n).padStart(2, "0");
-  const name = `uvk1-channels-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.csv`;
-  download(new Blob([[CHIRP_HEAD, ...lines].join("\r\n"), "\r\n"], { type: "text/csv" }), name);
-  return `Saved ${lines.length} channel${lines.length === 1 ? "" : "s"} to ${name}, in your downloads. Open it with CHIRP`;
+  return `Saved ${channelCount(lines.length)} to ${downloadChannels(lines)}, in your downloads. Open it with CHIRP`;
 }

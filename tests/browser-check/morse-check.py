@@ -1,16 +1,17 @@
 # The Morse and Computer sound panels in headless Edge, with made-up sound. Prints what the panels show.
-# Usage: python morse-check.py OUTPUT_FOLDER panel|input|radio|fm|live|live2|channels|packet|log   (two can run at the same time)
+# Usage: python morse-check.py OUTPUT_FOLDER panel|input|radio|fm|live|live2|channels|load|packet|log   (two can run at the same time)
 #   panel: the example, a recording, a bad file, no sound input      input: a pretend sound input
 #   radio: a pretend radio with KScope-PC, which sends its sound over USB-C
 #   live: the live spectrum, with a pretend radio that sweeps
 #   packet: packet radio from the pretend radio
 #   live2: the second half of live, from how it opens, so that both can run at the same time
 #   channels: Scan my channels, with a pretend radio that has some
+#   load: Load channels, with a pretend radio that keeps what is written
 #   log: the activity log, with a pretend radio that sweeps
 #   fm: Fusion's FM app over a pretend USB port
 import sys, json, math, time, wave, array, base64, pathlib, random, subprocess, tempfile, urllib.request, websocket
 folder, mode = sys.argv[1:3]
-port = {"panel": 9861, "input": 9862, "radio": 9863, "fm": 9864, "live": 9865, "packet": 9866, "log": 9867, "live2": 9868, "channels": 9869}[mode]
+port = {"panel": 9861, "input": 9862, "radio": 9863, "fm": 9864, "live": 9865, "packet": 9866, "log": 9867, "live2": 9868, "channels": 9869, "load": 9870}[mode]
 FAKES = ["screens.js", "menu-screen.js", "font-screen.js", "spectrum-screen.js", "fake-fm.js", "fake-radio.js"]
 page = (pathlib.Path(__file__).resolve().parents[2] / "index.html").as_uri()
 sound_file = pathlib.Path(folder).resolve() / f"morse-{mode}.wav"
@@ -159,6 +160,31 @@ try:
         # The radio's own spectrum, without sound.
         call("Emulation.clearDeviceMetricsOverride"); ev("removeCalls([...activity.calls])")
         ev("fakePort.program = 'screen'; fakePort.reset()"); wait_for("link.connected", 12); ev("globalThis.checkHeard = () => {}; heard = { units: 14550000, step: 1250, mode: 'FM', stations: [], now: true, at: new Date() }"); time.sleep(2); ev("heard.now = false"); time.sleep(2.6); show("the radio's own spectrum")
+    if mode == "load":
+        fake = (pathlib.Path(__file__).resolve().parents[1] / "fake-kscope.js").read_text(encoding="utf-8") + (pathlib.Path(__file__).resolve().parents[1] / "fake-memory.js").read_text(encoding="utf-8")
+        call("Page.enable")
+        call("Page.addScriptToEvaluateOnNewDocument", source=fake + """; globalThis.fakePort = new FakeKscopePort({ program: "screen" }); fakePort.memory = fakeMemory(); fakePort.reads = []; fakePort.writes = [];
+          Object.defineProperty(navigator, "serial", { value: { getPorts: async () => [fakePort], requestPort: async () => fakePort } });""")
+        call("Page.reload"); time.sleep(1); wait_for("document.readyState === 'complete' && typeof checkFile === 'function' && link.connected", 15); time.sleep(.5)
+        ev("whichScreen = () => 'main'; void 0")  # this pretend radio has an empty one
+        ev("""globalThis.saved = []; download = (blob, name) => blob.text().then(t => saved.push([name.replace(/\\d/g, '0'), t]));
+          globalThis.many = n => ['# Scan list 1 (AIR): Aircraft', CHIRP_HEAD, ...Array.from({ length: n }, (_, i) => `${i + 1},Chan ${i + 1},${(118 + i * .025).toFixed(6)},,0.000000,,88.5,88.5,023,NN,023,Tone->Tone,NAM,25.00,,0.02W,Scan list ${i % 23 + 1} (L${String.fromCharCode(65 + i % 23)}): x`)].join('\\r\\n'); void 0""")
+        box = lambda name: print(f"{name}:", ev("[loadBox.open, loadBox.innerText.split('\\n').slice(3).filter(Boolean).join(' / '), loadParts.go.hidden, fakePort.writes.length, saved.length, fakePort.restarts ?? 0].join(' | ')"), flush=True)
+        def snap(name): (pathlib.Path(folder) / f"load-{name}.png").write_bytes(base64.b64decode(call("Page.captureScreenshot")["data"]))
+        ready = "!loadBusy && !tuner.busy"
+        ev("quickButton('Load channels').click()"); time.sleep(.5); box("open"); snap("open")
+        ev("void checkFile(new File(['Date,Time\\n1,2'], 'other.csv'))"); time.sleep(.5); box("another kind of file")
+        ev("void checkFile(new File([many(1024)], 'all.csv'))"); time.sleep(.3); print("  busy, can't be closed:", ev("loadParts.close.disabled")); wait_for(ready, 60); time.sleep(.3); box("1024 channels"); snap("plan")
+        began = time.time(); ev("loadParts.go.click()"); time.sleep(2); box("  writing"); snap("writing"); wait_for(ready, 90); print("  took", round(time.time() - began), "s"); box("written")
+        print("  as in the file, all else untouched, the copy:", ev("(() => { const now = chirpLines(fakePort.memory.slice(0, MEMORY_END)), clean = fakeMemory(); return [now.length, now[1023], fakePort.memory.slice(0x886E).every((b, i) => b === clean[0x886E + i]), fakePort.memory.slice(0x8800, 0x880E).every((b, i) => b === clean[0x8800 + i]), saved[0].join(' ').split('\\r\\n').slice(-2).join()].join(' | '); })()"))
+        ev("void checkFile(new File([many(1024)], 'all.csv'))"); wait_for(ready, 60); time.sleep(.3); box("the same again")
+        ev("void checkFile(new File([many(20)], 'few.csv'))"); wait_for(ready, 60); time.sleep(.3); box("fewer"); ev("loadParts.remove.click()"); box("  and remove the others"); snap("remove")
+        ev("loadParts.go.click()"); wait_for(ready, 90); print("  left:", ev("chirpLines(fakePort.memory.slice(0, MEMORY_END)).length"))
+        # The radio goes away halfway, and the same file finishes the job.
+        ev("void checkFile(new File([many(400)], 'more.csv'))"); wait_for(ready, 60); time.sleep(.3); ev("fakePort.writes.length = 10; const pull = fakePort.tell; fakePort.tell = function (m) { pull.call(this, m); if (this.writes.length > 60) { this.tell = pull; this.out.close(); } }; loadParts.go.click()"); time.sleep(1); wait_for(ready, 60); box("unplugged halfway")
+        wait_for("link.connected", 15); time.sleep(1); ev("void checkFile(new File([many(400)], 'more.csv'))"); wait_for(ready, 60); time.sleep(.3); box("  the same file again"); ev("loadParts.go.click()"); wait_for(ready, 90); print("  now:", ev("chirpLines(fakePort.memory.slice(0, MEMORY_END)).length"))
+        ev("loadParts.close.click()"); print("closed:", ev("!loadBox.open"), "| the buttons are back:", ev("!quickButton('Load channels').disabled"))
+        print("errors:", errors); sys.exit()
     if mode == "channels":
         fake = (pathlib.Path(__file__).resolve().parents[1] / "fake-kscope.js").read_text(encoding="utf-8")
         call("Page.enable")
@@ -213,6 +239,9 @@ try:
         ev("quickButton('Spectrum with PC Sound').click()"); time.sleep(.5); show("no band yet"); ev("live.band = bandAround(13525000); quickButton('Spectrum with PC Sound').click()"); wait_for("live.phase === 'run'", 12); show("to a band"); print("  buttons of a band are back, no groups:", ev("[document.querySelector('.control.count').offsetHeight > 0, live.list, $('groups').hidden].join()"))
         ev("fakePort.signals = { [live.sweep.units(40)]: -70, [live.sweep.units(41)]: -72 }"); wait_for("live.current", 8); time.sleep(.8); ev("$('skip').click()"); time.sleep(5); print("Skip on a band, with its neighbour:", ev("[live.current, live.passed.size, fakePort.skip.size].join()")); ev("fakePort.signals = { 1: 0 }"); time.sleep(12); print("  after it:", ev("[live.passed.size, fakePort.skip.size].join()"))
         ev("fakePort.channels = Array.from({ length: 1024 }, (_, i) => ({ number: i, units: 13600000 + i * 1250, name: `N${i}` })); quickButton('Scan my channels').click()"); wait_for("live.list && live.phase === 'run'", 40); time.sleep(3); show("1024 channels"); print("  lines:", ev("[live.sweep.count, fakePort.lines.filter(l => l > 0).length].join()")); snap("many")
+        ev("fakePort.channels.forEach((c, i) => { c.units = 11800000 + i * 2500; c.list = i % 23 + 1; }); quickButton('Scan my channels').click()"); time.sleep(3); wait_for("live.list && live.phase === 'run'", 40); time.sleep(2)
+        for w, h in ((3434, 1284), (1980, 1100), (390, 900)): call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False); time.sleep(.7); snap(f"lists-{w}"); print(f"  23 lists, {w} wide, page too high, too wide:", ev("[document.querySelectorAll('#groups button').length, document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth].join()"))
+        call("Emulation.clearDeviceMetricsOverride")
         ev("fakePort.channels = []; quickButton('Scan my channels').click()"); time.sleep(1); show("none saved")
         ev("fakePort.channels = [{ number: 6, units: 14550000, name: 'Only one' }]; quickButton('Scan my channels').click()"); wait_for("live.list && live.phase === 'run'", 12); signal(14550000, -80); show("only one"); snap("one")
         for w, h in ((3434, 1284), (390, 900)): call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False); time.sleep(.7); snap(str(w)); print(f"{w} wide, page too high, too wide:", ev("[document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth].join()"))

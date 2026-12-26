@@ -78,12 +78,25 @@ class FrameDecoder {
 
 // Three questions of the radio's other protocol, which change nothing in the radio: which firmware it has (0x0514, ready packed),
 // which app is in one of its places for apps (0x0730), and what is in a part of its memory (0x051B, only answered after a 0x0514 with the
-// same four bytes at its end). Nothing else from that protocol belongs here: it can also erase the radio.
+// same four bytes at its end). And two commands, for Load channels only: write in the memory (0x051D), nowhere but in the stored
+// channels, and start the radio again (0x05DD), so that it reads them. Nothing else from that protocol belongs here: it can also erase the radio.
 const ASK_VERSION = new Uint8Array([0xAB, 0xCD, 0x08, 0x00, 0x02, 0x69, 0x10, 0xE6, 0x44, 0xA8, 0x5A, 0x24, 0xB9, 0xA9, 0xDC, 0xBA]);
 const REPLY_MASK = [22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 213, 64, 19, 3, 233, 128];
 
 const askAppPacket = place => packQuestion([0x30, 0x07, 2, 0, place, 0]);
 const askMemoryPacket = (address, size) => packQuestion([0x1B, 0x05, 8, 0, address & 255, address >> 8, size, 0, 0x6A, 0x39, 0x57, 0x64]);
+
+// Where the stored channels are: the channels and their names, their marks without those of the radio's own dials, and the names of the scan lists.
+const CHANNEL_MEMORY = [[0, 0x8800], [0x880E, 0x886E]];
+const RESTART = packQuestion([0xDD, 0x05, 0, 0]);
+
+// Anywhere else are settings, the password and the calibration, so there it refuses. The radio writes 8 bytes at a time.
+function writeChannelsPacket(address, bytes) {
+  if (!Number.isInteger(address) || !bytes.length || bytes.length % 8 || bytes.length > 64 || !CHANNEL_MEMORY.some(([from, to]) => address >= from && address + bytes.length <= to)) {
+    throw new Error("That isn't where the channels are, so nothing was written");
+  }
+  return packQuestion([0x1D, 0x05, bytes.length + 8, 0, address & 255, address >> 8, bytes.length, 1, 0x6A, 0x39, 0x57, 0x64, ...bytes]);
+}
 
 function packQuestion(message) {
   let crc = 0;
@@ -91,13 +104,14 @@ function packQuestion(message) {
     crc ^= byte << 8;
     for (let i = 0; i < 8; i++) crc = (crc & 0x8000 ? crc << 1 ^ 0x1021 : crc << 1) & 0xFFFF;
   }
-  return new Uint8Array([0xAB, 0xCD, message.length, 0, ...[...message, crc & 255, crc >> 8].map((b, i) => b ^ REPLY_MASK[i]), 0xDC, 0xBA]);
+  return new Uint8Array([0xAB, 0xCD, message.length, 0, ...[...message, crc & 255, crc >> 8].map((b, i) => b ^ REPLY_MASK[i % 16]), 0xDC, 0xBA]);
 }
 
 // Finds an answer among the screens: AB CD, size (2 bytes), masked message, CRC (2 bytes, not used by the radio), DC BA.
 class ReplyReader {
   constructor() {
     this.buffer = [];
+    this.least = 16;  // bytes in an answer
   }
 
   // Returns what read() makes of the first answer it takes, or null.
@@ -108,7 +122,7 @@ class ReplyReader {
       if (buf[start] !== 0xAB || (start + 1 < buf.length && buf[start + 1] !== 0xCD)) continue;
       if (buf.length < start + 4) break;
       const size = buf[start + 2] | buf[start + 3] << 8, end = start + size + 8;
-      if (size < 16 || size > 80) continue;
+      if (size < this.least || size > 80) continue;
       if (buf.length < end) break;
       if (buf[end - 2] !== 0xDC || buf[end - 1] !== 0xBA) continue;
       const message = buf.slice(start + 4, start + 4 + size).map((b, i) => b ^ REPLY_MASK[i % 16]);
@@ -146,6 +160,18 @@ class MemoryReader extends ReplyReader {
   read(message) {
     if (message[0] !== 0x1C || message[1] !== 0x05 || message.length !== message[6] + 8) return null;
     return { address: message[4] | message[5] << 8, bytes: message.slice(8) };
+  }
+}
+
+class WrittenReader extends ReplyReader {
+  constructor() {
+    super();
+    this.least = 6;
+  }
+
+  // Where it has written.
+  read(message) {
+    return message[0] === 0x1E && message[1] === 0x05 ? { address: message[4] | message[5] << 8 } : null;
   }
 }
 

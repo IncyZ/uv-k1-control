@@ -72,6 +72,13 @@ class FakeKscopePort {
     const session = at => message.slice(at, at + 4).join(), text = [..."F4HWN v8.0.0".padEnd(16, "\0")].map(c => c.charCodeAt(0));
     const reply = body => this.send([0xAB, 0xCD, body.length, 0, ...[...body, 255, 255].map((b, i) => b ^ REPLY_MASK[i % 16]), 0xDC, 0xBA]);
     if (message[0] === 0x14) { this.session = session(4); reply([0x15, 5, 36, 0, ...text, ...Array(20).fill(0)]); }
+    if (message[0] === 0xDD) this.restarts = (this.restarts ?? 0) + 1;
+    if (message[0] === 0x1D && session(8) === this.session) {  // writes 8 bytes at a time, as the radio does
+      const address = message[4] | message[5] << 8, size = message[6] & ~7;
+      this.memory.set(message.slice(12, 12 + size), address);
+      (this.writes ??= []).push([address, size]);
+      if (this.writes.length !== 3) reply([0x1E, 5, 2, 0, message[4], message[5]]);  // one gets lost
+    }
     if (message[0] !== 0x1B || session(8) !== this.session) return;
     const address = message[4] | message[5] << 8, size = message[6];
     this.reads.push([address, size]);

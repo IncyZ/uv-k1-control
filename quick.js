@@ -615,6 +615,7 @@ const QUICK_BUTTONS = [
   ["Backlight", "F 8", "Turns the radio's own light on or off", q => q.light()],
   ["Key map", "settings", "Shows what every key and menu number does, and how the radio is set now. It only reads. On the radio's spectrum, FM radio or with Computer sound it goes to the main screen first", q => openKeyMap(q)],
   ["Save channels", "for CHIRP", "Saves the channels stored in the radio to a file on this computer, which the program CHIRP can open. It only reads the radio. On the radio's spectrum, FM radio or with Computer sound it goes to the main screen first", q => saveChannels(q)],
+  ["Load channels", "from a file", "Puts the channels of a file in the radio. It shows what will change first, and saves what is in the radio now", () => openLoadChannels()],
 ];
 
 const quick = new QuickKeys(tuner);

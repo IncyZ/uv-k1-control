@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.7 (26 December 2026)
+
+- A new quick button, **Load channels**: puts the channels of a CSV file in your radio, with their scan lists and the names of those lists. It shows what will change first, saves the channels you have, and reads back all it wrote. It is the only button that writes in the radio's memory, and it can only write the channels
+- Save channels also gives the names of the scan lists
+- Scan my channels: with many scan lists, the group buttons are smaller
+
 ## 0.4.6 (26 December 2026)
 
 - A new quick button, **Save channels**: saves the channels stored in your radio as a CSV file that the program CHIRP opens. It only reads the radio

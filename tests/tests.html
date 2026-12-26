@@ -25,8 +25,10 @@
 <script src="../arrows.js"></script>
 <script src="../buttons.js"></script>
 <script src="fake-memory.js"></script>
+<script src="../kscope.js"></script>
 <script src="../key-map.js"></script>
 <script src="../save-channels.js"></script>
+<script src="../load-channels.js"></script>
 <script src="../quick.js"></script>
 <script src="../strength.js"></script>
 <script>const openSpectrum = q => q.spectrum();  // the page's own is in radio-sound.js, and this is what it does without KScope</script>
@@ -403,6 +405,30 @@ check("quick: captured main screen's step and bandwidth", mainSettings(real("nor
     [" 88.5 88.5 023 NN 023 Tone->Tone", "Tone 100.0 88.5 023 NN 023 Tone->", "Cross 100.0 88.5 023 NN 023 Tone->DTCS", "DTCS 88.5 88.5 032 RR 032 DTCS->DTCS", "Cross 88.5 100.0 032 NN 023 DTCS->Tone", " 88.5 88.5 023 NN 023 Tone->Tone"]);
   check("channels for CHIRP: modes", [0, 2, 0x10, 0x12, 0x20, 0x22, 0x50].map(m => line(2700000, 0, [0, 0, 0, m & 0xF0, m & 2, 0, 0, 0]).split(",")[12]), ["FM", "NFM", "AM", "NAM", "USB", "USB", "FM"]);
   check("channels for CHIRP: nothing there", [line(0, 0, [0, 0, 0, 0, 0, 0, 0, 0]), line(0xFFFFFFFF, 0, Array(8).fill(255)), line(14550000, 0, [0, 0, 0, 0, 0, 0, 0, 0], "gone", [255, 255]), line(14550000, 0, [0, 0, 0, 0, 0, 0, 0, 0], "gone", [7, 0])], [null, null, null, null]);
+}
+{
+  const head = `${CHIRP_HEAD}\n`, one = (line, h = head) => readChannelFile(h + line), bytes = line => one(line).channels[0]?.record;
+  // Every kind of line the page can write reads back as the same channel.
+  const lines = ["1,Air 1,118.008330,,0.000000,,88.5,88.5,023,NN,023,Tone->Tone,AM,8.33,,0.02W,", '2,"GB3,X",145.750000,-,0.600000,TSQL,100.0,100.0,023,NN,023,Tone->Tone,NFM,12.50,,5.0W,Scan list 3', "3,C,433.500000,+,1.600000,Cross,100.0,88.5,023,NN,032,Tone->DTCS,FM,25.00,,1.0W,All scan lists",
+    "4,D,433.525000,,0.000000,DTCS,88.5,88.5,032,RR,032,DTCS->DTCS,NAM,6.25,,2.0W,", "5,E,27.601250,,0.000000,Tone,100.0,88.5,023,NN,023,Tone->,USB,10.00,,0.5W,Scan list 24", "6,F,433.550000,,0.000000,Cross,88.5,100.0,032,NN,023,DTCS->Tone,NFM,12.50,,0.125W,"];
+  const empty = new Uint8Array(MEMORY_END).fill(255), file = one(lines.join("\r\n")), plan = planChannels(empty, file, false);
+  check("load channels: what comes out is what went in", chirpLines(plan.next), lines);
+  check("load channels: all new, none can transmit outside the allowed bands", [plan.added, plan.changed, plan.extra, [0, 1, 2, 3, 4, 5].every(k => plan.next[k * 16 + 12] & 64)], [6, 0, 0, true]);
+  check("load channels: the radio's band marks", [1800000, 10800000, 13700000, 17400000, 35000000, 40000000, 47000000].map(u => planChannels(empty, one(`1,x,${u / 1e5}`, "Location,Name,Frequency\n"), false).next[0x8000]), [0, 1, 2, 3, 4, 5, 6]);
+  check("load channels: only a few columns, in another order", one("145.5,Calling,9", "Frequency,Name,Location\n").channels.map(c => [c.number, c.units, c.name, c.list]), [[9, 14550000, "Calling", null]]);
+  check("load channels: lines that can't be used", one("0,a,145.5\n5,b,700\n6,c,145.5\n6,d,145.6\n1025,e,145.5\n7,f,x", "Location,Name,Frequency\n").problems.length, 5);
+  check("load channels: another kind of file", (() => { try { return readChannelFile("Date,Time\n1,2"); } catch (e) { return e.message.slice(0, 32); } })(), "This isn't a file of channels. I");
+  // On the same frequency the radio's own settings stay: TX Lock off, busy lock, SetPwr, compander, scan list.
+  const mine = plan.next.slice(); mine[12] = 32 | 0 << 2; mine[13] = 4; mine.set([1 | 2 << 3, 9], 0x8000);
+  const again = planChannels(mine, one("1,Renamed,118.008330,,0.000000,,88.5,88.5,023,NN,023,Tone->Tone,AM,8.33,,0.02W,"), false).next;
+  check("load channels: what a file can't say stays", [again[12], again[13], again[0x8000], again[0x8001], String.fromCharCode(...again.slice(0x4000, 0x4007))], [32, 4, 1 | 2 << 3, 9, "Renamed"]);
+  const moved = planChannels(mine, one("1,Other,118.100000,,0.000000,,88.5,88.5,023,NN,023,Tone->Tone,AM,25.00,,0.02W,"), false);
+  check("load channels: another frequency there starts afresh", [moved.changed, moved.extra, moved.next[12] & 64, moved.next[0x8001]], [1, 5, 64, 0]);
+  const removed = planChannels(mine, one(lines[1]), true).next;
+  check("load channels: removed ones are gone", [chirpLines(removed).length, removed[0x8000], removed[0]], [1, 7, 255]);
+  const refused = (address, size = 8) => { try { writeChannelsPacket(address, Array(size).fill(0)); return false; } catch { return true; } };
+  check("load channels: it can't write anywhere else", [0x87F8, 0x8866, 0].map(a => refused(a)).concat([0x8800, 0x87F9, 0x8806, 0x880D, 0x8867, 0x9000, 0xA000, 0xA0B0, 0xB000, 0xC000, -8, 1.5].map(a => refused(a)), refused(0, 7), refused(0, 72), refused(0, 0)), [false, false, false, ...Array(15).fill(true)]);
+  check("load channels: the command", [...writeChannelsPacket(0x4010, [1, 2, 3, 4, 5, 6, 7, 8])].slice(4, 24).map((v, i) => v ^ REPLY_MASK[i % 16]), [0x1D, 5, 16, 0, 0x10, 0x40, 8, 1, 0x6A, 0x39, 0x57, 0x64, 1, 2, 3, 4, 5, 6, 7, 8]);
 }
 check("apps: the question about place 15", [...askAppPacket(14)], [171, 205, 6, 0, 38, 107, 22, 230, 32, 145, 50, 198, 220, 186]);
 {
