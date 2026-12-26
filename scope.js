@@ -12,12 +12,16 @@ const LEAST_LINE = 5;                    // dB from the noise to a manual line: 
 const KSCOPE_LINE = -128;                // the lowest line KScope takes. Below that the page does the stopping: see find()
 const KEEP_ON = 255;                     // for KScope: never sweep on by itself. It would start its wait again at every speck of static over the line
 const HEARD_OF = 5, HEARD_LATE_MS = 400; // a signal is there while the middle one of this many levels, a second in all, is over the line. That notices its end this late
-const FALSE_MS = 1000, DOUBT_MS = 10000; // how long to listen where there turns out to be no signal, and for find() to leave it alone
+const SETTLE_LEVEL_MS = 300;             // the first levels at a stop are still those of the sweep
+const UNSURE_MS = 2500, UNSURE_DB = 10, UNSURE_OWN_DB = 7, SIGNAL_MS = 60000;  // this near the static of a channel, or of one that is known, it looks once more after that long. Is it a signal, then that lasts
+const FALSE_MS = 1200, DOUBT_MS = 10000; // how long to listen where there turns out to be no signal, and for find() to leave it alone
 const LEFT_MS = 400;                     // the radio may still tell of the frequency it was on
+const ASKED_MS = 800;                    // for the radio to go where it was told to. Until then it may still tell of another frequency
 const PASS_MS = 10000;                   // Skip: until that frequency has been quiet for this long
 const LEARN_SWEEPS = 3;                  // before the noise is known
 const LINGER = 3;                        // seconds the radio waits after a signal before it sweeps on, until the user chooses
 const LISTEN_OFFSET = 13;                // dB more that the radio reads while it listens than in a sweep, until it is measured
+const MORE_DB = [-20, 40];               // what that can be
 const MEASURE_MS = 2500;
 // The offset changes with the noise. Once it is too low, static alone holds a frequency. So static this much longer than the wait after a signal, this steady and this
 // near the noise is a reason to measure again; a real signal is found again right after it.
@@ -96,6 +100,11 @@ const live = {
   steady: null,      // { units, from, got } of the stop it is at
   doubted: new Map(),  // units -> until when it isn't doubted again
   offset: LISTEN_OFFSET,
+  kinds: new Map(),  // the same for channels: a kind of channel -> that number, and
+  own: new Map(),    // a channel -> its own, learned from the static there
+  unsure: new Map(), // a channel where it may have been static -> { more, sweeps }, until the sweep has passed there again
+  asked: null,       // { units, at }: told to listen there in AM, and it hasn't answered yet
+  sure: new Map(),   // a channel where it wasn't -> until when that counts
   margin: LIVE_MARGIN,
   linger: LINGER,
   fixedLines: { band: null, channels: null },  // see fixed
@@ -120,7 +129,11 @@ const live = {
   get staying() { return this.on && this.wanted !== null && !this.visiting; },
   get open() { return !!link.app && !this.muted && this.current !== null && (this.line === null || (link.app.level ?? -160) >= this.heardLine - 2); },
   // The line as levels read while listening, like the Signal meter.
-  get heardLine() { return this.line === null ? null : this.line + this.offset + Math.round(this.current === null ? 0 : this.sweep.apart(this.current)); },
+  get heardLine() { return this.line === null ? null : this.line + Math.round(this.current === null ? this.offset : this.moreAt(this.current)); },
+  // dB from a level in the sweep to the same while listening. On the radio static was 9 more to 8 less, by channel.
+  moreAt(units) { return this.list ? this.sweep.apart(units) + (this.own.get(this.ownKey(units)) ?? this.kinds.get(this.kindOf(units)) ?? this.offset) : this.offset; },
+  ownKey(units) { return [units, ...this.receiver].join(); },
+  kindOf(units) { return [this.modeAt(units), units < CIVIL_AIR_END * 1.3, units < UPPER_INPUT, ...this.receiver].join(); },
   // The line in dBm when it doesn't follow the noise, or null. For channels it is on the evened out levels: each keeps its own place above its noise.
   get fixed() { return this.fixedLines[this.list ? "channels" : "band"]; },
   set fixed(line) { this.fixedLines[this.list ? "channels" : "band"] = line; },
@@ -181,6 +194,7 @@ const live = {
   startChannels(list = this.list) {
     if (!link.app) throw new Error("click Scan my channels first");
     const { channels } = list, sweep = new ChannelSweep(channels);
+    this.unsure.clear();
     // Another group has other noise, so a manual line keeps its distance from that.
     if (this.list && this.fixed !== null && this.phase === "run" && this.sweep.noise !== null) this.overNoise = this.fixed - this.sweep.noise;
     Object.assign(this, { list, sweep, told: [] });
@@ -203,13 +217,14 @@ const live = {
       if (this.sweep.noise !== null) notePast(this.sweep, this.sweptAt);
       this.sweptAt = performance.now();
       if (this.phase === "learn" && this.sweep.sweeps >= LEARN_SWEEPS && this.sweep.noise !== null) this.measure();
-      else if (this.phase === "run") { this.setLine(); this.checkPassed(); this.find(); }
+      else if (this.phase === "run") { this.setLine(); this.checkPassed(); this.checkUnsure(); this.find(); }
     }
     this.draw();
   },
 
   // Listens to a quiet step for a moment, without sound, because the radio reads more then than in a sweep.
   measure() {
+    if (this.list) return this.measureKinds();
     const key = [...this.receiver, this.wait, (this.list ? this.sweep.first : this.band.first) < 28000000, !!this.list].join(), known = this.offsets.get(key);
     if (known !== undefined) return this.run(known);
     const at = this.sweep.quiet();
@@ -218,12 +233,60 @@ const live = {
     link.sendApp(KSCOPE.listen(this.measuring.units, this.modeAt(this.measuring.units) === "AM"));
   },
 
+  // One quiet channel of each kind, and the rest is learned on the way.
+  measureKinds() {
+    const { channels } = this.list, { floors, raw } = this.sweep, kinds = new Map();
+    channels.forEach(({ units }, k) => {
+      const kind = this.kindOf(units), over = raw[k] === null ? Infinity : Math.abs(raw[k] - floors[k]);
+      if (!this.kinds.has(kind) && !this.barred(units) && !(kinds.get(kind)?.over <= over)) kinds.set(kind, { units, over, low: floors[k] });
+    });
+    const [next] = kinds;
+    if (!next) {
+      link.sendApp(KSCOPE.resume());
+      return this.run(Math.round(middleOf(channels.map(({ units }) => this.kinds.get(this.kindOf(units)) ?? LISTEN_OFFSET))));
+    }
+    const [kind, { units, low }] = next;
+    this.phase = "measure";
+    this.measuring = { kind, units, low, got: [], until: performance.now() + MEASURE_MS };
+    link.sendApp(KSCOPE.listen(units, this.modeAt(units) === "AM"));
+  },
+
+  // What a stop tells of the static on that channel. most: the highest of its levels.
+  learnStatic(units, level, { heard, most }) {
+    const more = level - this.sweep.noise - this.sweep.apart(units), less = level <= this.sweep.noise + this.moreAt(units) - 3;
+    if (less || (heard && most - level >= 6)) this.setOwn(units, more); else this.unsure.set(units, { more, sweeps: this.sweep.sweeps });
+  },
+
+  nearStatic(units, level) {
+    const own = this.own.has(this.ownKey(units));
+    return !(this.sure.get(units) > performance.now()) && level - this.sweep.noise - this.moreAt(units) < (own ? UNSURE_OWN_DB : UNSURE_DB);
+  },
+
+  // Sweeps on. Does it stop there again at once, then there is a weak signal; else that was the static there.
+  lookAgain(units, level) {
+    this.unsure.set(units, { more: level - this.sweep.noise - this.sweep.apart(units), sweeps: this.sweep.sweeps });
+    this.leave();
+    this.left = { units, at: performance.now() };
+    link.sendApp(KSCOPE.resume());
+  },
+
+  setOwn(units, more) {
+    const key = this.ownKey(units), was = this.own.get(key);
+    this.own.set(key, between(was === undefined || more < was - 3 ? more : was + (more - was) * 0.4, MORE_DB));
+    const kind = this.kindOf(units), known = this.list.channels.filter(c => this.kindOf(c.units) === kind).map(c => this.own.get(this.ownKey(c.units))).filter(m => m !== undefined);
+    if (known.length >= 3) this.kinds.set(kind, middleOf(known));
+  },
+
   measured(app) {
-    const { key, units, low, got, until } = this.measuring;
+    const { key, kind, units, low, got, until } = this.measuring;
     if (app.listening && app.units === units && app.level !== null) got.push(app.level);
     if (got.length < 5 && performance.now() < until) return;
     // The first two are from before it had settled.
-    const level = got.length >= 4 ? middleOf(got.slice(2)) : null, offset = level === null ? LISTEN_OFFSET : between(Math.round(level - low), [0, 40]);
+    const level = got.length >= 4 ? middleOf(got.slice(2)) : null, offset = level === null ? LISTEN_OFFSET : between(Math.round(level - low), MORE_DB);
+    if (this.list) {
+      this.kinds.set(kind, offset);
+      return this.measureKinds();
+    }
     if (level !== null) this.offsets.set(key, offset);
     link.sendApp(KSCOPE.resume());
     if (this.fixed !== null) this.fixed += this.offset - offset;  // a manual line stays at the same dBm as shown
@@ -232,7 +295,7 @@ const live = {
 
   // Is it static that holds this frequency? Then the offset is measured again, and the sweep goes on.
   checkStatic(app) {
-    if (this.wanted !== null || sound.byHand || this.muted || app.level === null || this.sweep.noise === null) return;
+    if (this.list || this.wanted !== null || sound.byHand || this.muted || app.level === null || this.sweep.noise === null) return;
     const now = performance.now();
     if (this.steady?.units !== app.units) this.steady = { units: app.units, from: now, got: [] };
     const { from, got } = this.steady;
@@ -240,8 +303,8 @@ const live = {
     got.push({ level: app.level, at: now });
     while (got[0].at < now - long) got.shift();
     if (now - from < long || this.doubted.get(app.units) > now) return;
-    const levels = got.map(g => g.level);
-    if (Math.max(...levels) - Math.min(...levels) > DOUBTFUL_SPREAD || middleOf(levels) - this.sweep.apart(app.units) > this.sweep.noise + this.offset + DOUBTFUL_DB) return;
+    const levels = got.map(g => g.level), level = middleOf(levels);
+    if (Math.max(...levels) - Math.min(...levels) > DOUBTFUL_SPREAD || level > this.sweep.noise + this.moreAt(app.units) + DOUBTFUL_DB) return;
     this.doubted.set(app.units, now + DOUBTED_MS);
     this.offsets.clear();
     this.leave();
@@ -281,11 +344,16 @@ const live = {
   // Sweeps on when that signal has gone.
   checkFound() {
     const now = performance.now(), { found, current } = this;
+    if (now - (found.from ??= now) < SETTLE_LEVEL_MS) return;
     found.got.push(link.app.level ?? -160);
     if (found.got.length > HEARD_OF) found.got.shift();
-    if (found.got.length > HEARD_OF / 2 && middleOf(found.got) >= this.heardLine - 2) Object.assign(found, { at: now, heard: true });
+    const level = middleOf(found.got), settled = found.got.length > HEARD_OF / 2;
+    if (settled) found.most = Math.max(level, found.most ?? -200);
+    if (settled && level >= this.heardLine - between((this.line - this.sweep.noise - 5) / 2, [0, 2])) Object.assign(found, { at: now, heard: true });
+    if (this.list && found.heard && now - found.from > UNSURE_MS && this.nearStatic(current, found.most)) return this.lookAgain(current, level);
     if (now - found.at < (found.heard ? this.linger * 1000 - HEARD_LATE_MS : FALSE_MS)) return;
     if (!found.heard) this.doubts.set(current, now + DOUBT_MS);
+    if (this.list && settled && this.shows(current)) this.learnStatic(current, level, found);
     this.leave();
     this.left = { units: current, at: now };
     link.sendApp(KSCOPE.resume());
@@ -307,6 +375,15 @@ const live = {
     this.left = { units, at: performance.now() };
     link.sendApp(KSCOPE.skip());
     return `Skipped ${channelName(units) || `${soundMhz(units)} MHz`}. It comes back once it has been quiet for ${PASS_MS / 1000} seconds`;
+  },
+
+  // After a whole sweep without a stop there, it was static.
+  checkUnsure() {
+    for (const [units, { more, sweeps }] of [...this.unsure]) {
+      if (this.sweep.sweeps < sweeps + 2) continue;
+      this.unsure.delete(units);
+      if (this.list && this.shows(units)) this.setOwn(units, more);
+    }
   },
 
   checkPassed() {
@@ -356,9 +433,12 @@ const live = {
     }
     if (this.phase !== "run") return;  // from before it was started again
     if (this.current === null && this.left?.units === app.units && performance.now() - this.left.at < LEFT_MS) return;
+    // Answering such a report with another request would send the two of them to and fro between two channels for ever.
+    if (this.asked && app.units !== this.asked.units && performance.now() - this.asked.at < ASKED_MS) return;
+    this.asked = null;
     if (app.units !== this.current) this.arrive(app.units);
     const at = this.sweep.place(app.units);
-    const level = app.level === null ? null : app.level - this.offset - this.sweep.apart(app.units);  // as in a sweep
+    const level = app.level === null ? null : app.level - this.moreAt(app.units);  // as in a sweep
     if (level !== null && at >= 0 && at < this.sweep.count) this.sweep.levels[at] = Math.max(level, this.sweep.noise ?? -160);
     if (this.sweep.noise !== null && this.open) noteCall(app.units, Math.max(PAST_LEAST, level - this.sweep.noise));
     if (this.found) this.checkFound();
@@ -371,12 +451,14 @@ const live = {
 
   arrive(units) {
     this.current = units;
+    if (this.unsure.delete(units)) this.sure.set(units, performance.now() + SIGNAL_MS);  // the sweep finds something there again
     const mode = this.modeAt(units);
     this.muted = this.wanted === null && this.barred(units);
     if (this.muted) return link.sendApp(KSCOPE.skip());
     if (this.wanted === null) this.found ??= { at: performance.now(), heard: false, got: [], asked: false };
     if (this.list?.mode === "AUTO" && mode === "AM" && units > CIVIL_AIR_END && this.wanted === null) {  // there KScope chooses FM by itself
       this.found.asked = true;
+      this.asked = { units, at: performance.now() };
       link.sendApp(KSCOPE.listen(units, true));
     }
     Object.assign(sound, { on: true, units, lastAt: performance.now(), startedAt: performance.now(), lost: 0 });
@@ -393,7 +475,7 @@ const live = {
     const was = this.current;
     this.endVisit();
     if (this.found && was !== null && this.sweep) this.sweep.levels[this.sweep.place(was)] = this.sweep.noise;  // so that it isn't found again before it is measured again
-    this.found = this.steady = null;
+    this.found = this.steady = this.asked = null;
     this.current = null;
     this.sweptAt = performance.now();
     this.muted = false;

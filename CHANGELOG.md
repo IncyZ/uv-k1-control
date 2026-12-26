@@ -1,5 +1,10 @@
 # Changes
 
+## 0.4.5 (26 December 2026)
+
+- **Scan my channels** gets through your channels much faster when the squelch is set low. Static reads differently on every channel while the radio listens, and one value for them all let it hold some of them for up to 24 seconds. The page now learns it for each channel, and a stop on nothing but static ends after about a second
+- Fixed: on military UHF channels the sweep could get stuck going to and fro between two of them
+
 ## 0.4.4 (26 December 2026)
 
 - A new quick button, **Scan my channels**: sweeps the channels saved in your radio, plays what it hears on the computer and shows each channel's name. Every channel gets its own squelch line. Buttons under the screen choose a group: airband, civil, military, 2 metres, your own scan lists and more. Mode switches between automatic, FM, AM and USB

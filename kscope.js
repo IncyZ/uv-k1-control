@@ -24,8 +24,8 @@ const KSCOPE = {
   listen: (units, am) => kscopeFrame(8, ...fourBytes(units), am ? 1 : 0),
   // Sweeps count steps from units. wait: ms more on each.
   range: (units, step, count, wait) => kscopeFrame(2, ...fourBytes(units), step & 255, step >> 8, count & 255, count >> 8, wait),
-  // What a sweep stops on: levels from line (dBm) up, if stop. carryOn: tenths of a second it waits after the signal. offset: dB more that it reads while listening.
-  rule: (line, stop, carryOn, offset) => kscopeFrame(7, line & 255, stop ? 0 : 2, carryOn, offset),
+  // What a sweep stops on: levels from line (dBm) up, if stop. carryOn: tenths of a second it waits after the signal. offset: dB more that it reads while listening, or less.
+  rule: (line, stop, carryOn, offset) => kscopeFrame(7, line & 255, stop ? 0 : 2, carryOn, offset & 255),
   channels: () => kscopeFrame(6),  // it answers with the radio's saved channels
   // A sweep of saved channels: first which ones (128 bytes, a bit for each, at most 64 at once), and then how many that are.
   pickChannels: (at, bytes) => kscopeFrame(4, at, ...bytes),
