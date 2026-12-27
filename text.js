@@ -372,7 +372,7 @@ function drawText(ctx, runs, unitX, unitY) {
     let cap = (run.inverse ? run.cap * 0.8 : run.cap) * TEXT_SCALE;
     const setFont = () => { ctx.font = `${run.weight} ${cap * unitY * 100 / capHeights.get(run.weight)}px ${TEXT_FACE}`; };
     setFont();
-    ctx.fillStyle = run.inverse ? PAPER : INK;
+    ctx.fillStyle = run.inverse ? PAPER : run.colour ?? INK;
     ctx.fontVariantCaps = run.caps ? "small-caps" : "normal";
     // Fit the text to the space it has on the radio, so everything stays lined up:
     // spread the letters if there is room to spare, squeeze them if there isn't.

@@ -6,7 +6,8 @@ const PACKET_STORE = "uvk1-packet", PACKET_OPEN_STORE = "uvk1-packet-open", LINE
 const PACKETS_KEPT = 300, KEPT_MS = 24 * 3600000;
 const REPEAT_MS = 10 * 60000;  // the same message again within this is one line with a count: an aircraft repeats it until the ground answers
 const PART_MS = 60000;      // the next part of a long message comes within this
-const ROUND = ["131.725", "131.825", "131.525"];         // the choice "round": one after the other
+const ROUND = ["131.725", "131.825", "131.525", "131.850", "131.550", "136.750", "136.900"];  // the choice "round": one after the other
+const ROUND_QUIET_MS = 8000;                              // on a channel without any message in the list, which has those of a day
 const ROUND_MS = 15000, ROUND_MOST_MS = 60000;           // on each, and this long after a burst there, but no longer in all than the second
 const BURST_DB = 10;        // above the noise, for a signal
 const NOISY = -110;         // dBm: more background noise than this hides weak aircraft. In a quiet place it is about -120
@@ -26,7 +27,7 @@ const ABOUT = {
   "144.950": NETWORK_ABOUT, "144.9375": NETWORK_ABOUT, "144.925": NETWORK_ABOUT,
   "144.800": "Amateurs' cars, homes and weather stations send where they are, or their weather.",
   "145.825": "The Space Station repeats amateurs' messages. It can be heard for about 10 minutes at a time, a few times a day.",
-  round: "Listens to the main aircraft channels one after the other, 15 seconds each, and stays longer where something is being sent. The radio can hear only one at a time.",
+  round: "Listens to all the aircraft channels one after the other, and stays longer where it has read messages or something is being sent. The radio can hear only one at a time.",
   "": "The frequency heard last, or typed in Computer sound. On the airband this reads aircraft messages, anywhere else amateur ones.",
 };
 const OFF_TEXT = "Off. Click Start to stay on this channel and read what is sent";
@@ -125,6 +126,20 @@ function addPacket(packet, units = sound.units) {
   keepLines();
 }
 
+// For the waterfall: what was read in the last ms, the newest first. at is on the clock of performance.now().
+const packetSaid = new WeakMap();  // a line of the list -> { who, words }
+function messagesSince(ms) {
+  const now = Date.now(), found = packetLines.filter(l => now - l.last < ms).sort((a, b) => b.last - a.last);
+  return found.map(l => {
+    if (!packetSaid.has(l)) {
+      const { plain, text } = packetWords(l);
+      packetSaid.set(l, { who: l.aircraft ? [l.fromAircraft ? l.from : `To ${l.from || "all aircraft"}`, l.flight].filter(Boolean).join("  ") : `${l.from} → ${l.to}`, words: plain.join(". ") || (l.aircraft ? l.kind : text) });
+    }
+    const { who, words } = packetSaid.get(l);
+    return { line: l, units: l.units, at: performance.now() - (now - l.last), who: l.count > 1 ? `${who}  ×${l.count}` : who, words };
+  });
+}
+
 // The list stays when the page is refreshed or closed, for a day.
 function keepLines() {
   try { localStorage.setItem(LINES_STORE, JSON.stringify(packetLines.map(({ item, ...line }) => line))); } catch {}  // no room: then it doesn't
@@ -201,11 +216,13 @@ function readAlong(samples, rate) {
   along.decoder.feed(samples);
 }
 
+const roundStay = mhz => packetLines.some(l => l.units === readMhz(mhz)) ? ROUND_MS : ROUND_QUIET_MS;
+
 // Where a choice in the list starts, and whether it goes on from there.
 function startAt(choice) {
   const round = choice === "round", now = performance.now();
   if (choice) $("soundMhz").value = round ? ROUND[0] : choice;
-  packets.round = round ? { at: 0, from: now, until: now + ROUND_MS } : null;
+  packets.round = round ? { at: 0, from: now, until: now + roundStay(ROUND[0]) } : null;
 }
 
 // The next channel of the round, when nothing has come here for a while.
@@ -218,7 +235,8 @@ function goRound() {
   }
   if (packets.burst) round.until = Math.min(now + ROUND_MS, round.from + ROUND_MOST_MS);
   if (now < round.until || packets.burst) return;
-  Object.assign(round, { at: (round.at + 1) % ROUND.length, from: now, until: now + ROUND_MS });
+  const at = (round.at + 1) % ROUND.length;
+  Object.assign(round, { at, from: now, until: now + roundStay(ROUND[at]) });
   Object.assign(packets, { noise: null });
   $("soundMhz").value = ROUND[round.at];
   sound.units = readMhz(ROUND[round.at]);
@@ -230,8 +248,7 @@ function checkBurst(level) {
   if (!packets || level === null) return;
   const now = performance.now();
   packets.noise = packets.noise === null ? level : Math.min(level, packets.noise + 0.05);
-  packets.open = level >= packets.noise + BURST_DB;
-  if (packets.open) {
+  if (level >= packets.noise + BURST_DB) {
     packets.burst ??= { read: packets.read, marks: packets.decoder?.marks ?? [0, 0] };
     packets.burstAt = now;
   } else if (packets.burst && now - packets.burstAt > BURST_END_MS) {
@@ -272,7 +289,7 @@ async function startPackets(mhz = $("packetWhere").value) {
     }
     along = null;
     const before = { mode: $("soundMode").value, raw: $("soundRaw").checked };
-    packets = { decoder: null, aircraft: null, rate: 0, noise: null, open: false, bursts: 0, read: 0, damaged: 0, other: 0, burst: null, last: "", since: performance.now(), kept: { count: 0 }, before };
+    packets = { decoder: null, aircraft: null, rate: 0, noise: null, bursts: 0, read: 0, damaged: 0, other: 0, burst: null, last: "", since: performance.now(), kept: { count: 0 }, before };
     startAt(mhz);
     showTyped();
     setPacketMode(readMhz($("soundMhz").value));

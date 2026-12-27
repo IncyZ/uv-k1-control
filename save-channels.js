@@ -98,5 +98,5 @@ async function saveChannels(keys) {
   if (!read?.memory) throw new Error("The radio didn't send all its channels. Nothing was saved. Try again");
   const lines = chirpLines(read.memory);
   if (!lines.length) return "There are no channels saved in this radio, so there is nothing to save";
-  return `Saved ${channelCount(lines.length)} to ${downloadChannels(lines)}, in your downloads. Open it with CHIRP`;
+  return `Saved ${channelCount(lines.length)} to ${downloadChannels(lines)}, in your Downloads folder. Open it with a spreadsheet such as Excel, or with CHIRP`;
 }

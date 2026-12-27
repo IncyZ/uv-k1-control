@@ -38,7 +38,7 @@ function mhzUnits(text) {
 function readChannelFile(text) {
   const rows = csvRows(text.replace(/^\ufeff/, "")), titles = {}, channels = [], problems = [], barred = new Set(), seen = new Set();
   while (rows[0]?.[0].startsWith("#")) {
-    const [, name, title] = rows.shift().join(",").match(/^# ?Scan list \d+ \((.{1,3})\): (.+)$/) ?? [];
+    const [, name, title] = rows.shift().join(",").replace(/,+$/, "").match(/^# ?Scan list \d+ \((.{1,3})\): (.+)$/) ?? [];
     if (name) titles[name] = title.slice(0, 80);
   }
   const heads = rows.shift()?.map(h => h.trim()) ?? [];
@@ -180,25 +180,50 @@ async function askLoadable(keys) {
 
 // ---- The window ----
 
+// A file to start from, with only the columns that matter.
+const EXAMPLE_CHANNELS = `Location,Name,Frequency,Mode,Comment
+1,Emergency,121.500,AM,Aircraft emergency
+2,2m Call,145.500,FM,2 metre calling channel
+3,Marine 16,156.800,FM,Ships: distress and calling
+4,70cm Call,433.500,FM,70 cm calling channel
+5,PMR 1,446.00625,NFM,Walkie-talkies without a licence
+`.replace(/\n/g, "\r\n");
+
 const loadBox = document.createElement("dialog");
 loadBox.id = "loadChannels";
 loadBox.setAttribute("aria-labelledby", "loadChannelsTitle");
 let loadedFile = null, loadBusy = false;
 const loadPicker = Object.assign(document.createElement("input"), { type: "file", accept: ".csv,text/csv" });
-const loadParts = Object.fromEntries([["about", "p"], ["choose", "button"], ["status", "p"], ["plan", "div"], ["remove", "input"], ["removeText", "span"], ["go", "button"], ["close", "button"]].map(([name, tag]) => [name, document.createElement(tag)]));
+const loadParts = Object.fromEntries([["about", "p"], ["mine", "button"], ["example", "button"], ["choose", "button"], ["status", "p"], ["plan", "div"], ["remove", "input"], ["removeText", "span"], ["go", "button"], ["close", "button"]].map(([name, tag]) => [name, document.createElement(tag)]));
 
 function fillLoadBox() {
-  const { about, choose, status, plan, remove, removeText, go, close } = loadParts, title = mapElement("h2", "Load channels");
+  const { about, mine, example, choose, status, plan, remove, removeText, go, close } = loadParts, title = mapElement("h2", "Load channels");
   title.id = "loadChannelsTitle";
-  about.textContent = "Puts the channels of a CSV file in the radio. The file can be from Save channels, CHIRP or a spreadsheet. You see what will change before anything is written, and what is in the radio now is saved to a file first. Only the channels and the names of the scan lists are written, never the radio's settings.";
-  choose.textContent = "Choose a file";
+  about.textContent = "Puts the channels of a .csv file in the radio. That is a table with one line for each channel.";
+  mine.textContent = "Save my radio's channels";
+  example.textContent = "Save an example";
+  choose.textContent = "Choose a .csv file";
   close.textContent = "Close";
   go.className = "primary";
   remove.type = "checkbox";
   status.setAttribute("role", "status");
   status.className = "loadStatus";
   const label = mapElement("label", "", "", remove, removeText);
-  loadBox.replaceChildren(title, about, choose, status, plan, label, mapElement("div", "", "buttons", go, close));
+  loadBox.replaceChildren(title, about,
+    mapElement("h3", "1. Get a file"), mapElement("p", "Either of these puts one in your Downloads folder. Files from CHIRP work too."), mapElement("div", "", "files", mine, example),
+    mapElement("h3", "2. Change it"), mapElement("p", "Open it in a spreadsheet such as Excel, or in CHIRP, and save it as .csv again. Location is the place in the radio, 1 to 1024, and Frequency is in MHz. Name has room for 10 characters. Mode is FM, NFM, AM, NAM or USB."),
+    mapElement("h3", "3. Put it in the radio"), mapElement("p", "You see what will change before anything is written, and what is in the radio now is saved first. The radio's settings are never touched."),
+    choose, status, plan, label, mapElement("div", "", "buttons", go, close));
+  mine.addEventListener("click", async () => {
+    clearPlan();
+    const { ok, text } = await runLoad(() => saveChannels(quick));
+    sayLoad(text, ok);
+  });
+  example.addEventListener("click", () => {
+    clearPlan();
+    download(new Blob([EXAMPLE_CHANNELS], { type: "text/csv" }), "uvk1-example-channels.csv");
+    sayLoad("Saved uvk1-example-channels.csv, with 5 channels, in your Downloads folder");
+  });
   choose.addEventListener("click", () => { loadPicker.value = ""; loadPicker.click(); });
   close.addEventListener("click", () => loadBox.close());
   remove.addEventListener("change", () => showPlan());
@@ -218,14 +243,14 @@ function sayLoad(text, ok = true) {
 // Uses the radio for this window, with what it is doing shown here.
 async function runLoad(step) {
   loadBusy = true;
-  for (const name of ["choose", "go", "close", "remove"]) loadParts[name].disabled = true;
+  for (const name of ["mine", "example", "choose", "go", "close", "remove"]) loadParts[name].disabled = true;
   tuner.onStep = text => sayLoad(`${text[0].toUpperCase()}${text.slice(1)}`);
   const pending = tuner.run(step);
   updateButtons();
   const result = await pending;
   updateButtons();
   loadBusy = false;
-  for (const name of ["choose", "go", "close", "remove"]) loadParts[name].disabled = false;
+  for (const name of ["mine", "example", "choose", "go", "close", "remove"]) loadParts[name].disabled = false;
   return result;
 }
 

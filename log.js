@@ -136,7 +136,7 @@ function logSound(samples, open, rate) {
 }
 
 // Not while the squelch can't tell a signal from noise, or for a broadcast station or packets.
-const canLog = () => !packets && !link.app?.fm && (sound.byHand ? sound.squelch > SQUELCH_OPEN : live.on && live.line !== null);
+const canLog = () => !packets && !link.app?.fm && live.on && live.line !== null && !(sound.byHand && live.wideOpen);
 
 // The radio's own spectrum: only who and when, because the sound stays in the radio.
 function logRadio() {
@@ -204,7 +204,7 @@ function sayLog() {
   const busiest = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([units, n]) => `${logMhz(units)} (${n})`).join(", ");
   const count = `${calls.length} call${calls.length === 1 ? "" : "s"} today${calls.length > 1 ? `. Busiest: ${busiest}` : ""}`;
   let text = activity.problem;
-  if (!text && activity.on && link.app && sound.on && sound.byHand && !packets && !link.app.fm && sound.squelch <= SQUELCH_OPEN) text = "Nothing is logged while the squelch is off. Move it up until the hiss stops";
+  if (!text && activity.on && link.app && sound.on && sound.byHand && !packets && !link.app.fm && live.wideOpen) text = "Nothing is logged while the squelch is open. Move it up until the hiss stops";
   const problem = !!text;
   text ||= activity.on && !link.app && !link.connected ? `Waiting for the radio. ${count}` : activity.on && !link.app ? `Without sound: start Computer sound to record too. ${count}` : count;
   if ($("logStatus").textContent !== text) $("logStatus").textContent = text;

@@ -38,6 +38,8 @@ const LIVE_TEXT = 0.65, LEAST_CAP = 9;  // of the size of the radio's own charac
 const LIVE_GRAPH = { top: 20, bottom: 27.6, fall: 28.4, end: { band: 58.4, list: 60.6 } };  // rows of the radio's screen, which has the same size. The squelch line is level with its buttons, and below a band is room for the − and + of the jump (move.js)
 const LOW_TEXT = 2.2;  // below the waterfall, as large as the names in it
 const PAST_LINE = [0.12, 0.4];  // how bright the thin line through the marks of one frequency is, from the oldest call to one just now
+const FEW_CHANNELS = 8;  // with no more than this, each has its frequency below its column, and room for messages in it
+const SAID_COLOUR = "#9fd0ff", SAID_ROW = 3, SAID_ROWS = 5, SAID_WIDE = 30;  // messages in the waterfall: rows for a line, lines at most, and how wide beside a frequency of a band
 const NAMED_AGAIN = 8;  // rows between two of the same name in one column
 const HEAT = [[0, [10, 32, 78]], [0.12, [58, 108, 205]], [0.3, [150, 205, 255]], [0.5, [255, 255, 255]], [0.7, [255, 226, 60]], [1, [255, 90, 40]]];
 
@@ -521,7 +523,7 @@ const live = {
 
   // ---- What the user does ----
 
-  // Stays on a frequency. byHand: typed in the panel, which has its own way to listen and squelch.
+  // Stays on a frequency. byHand: typed in the panel, which has its own way to listen.
   stay(units, byHand = false) {
     this.endVisit();
     this.found = null;
@@ -707,10 +709,6 @@ const live = {
   async shiftSquelch(next) {
     let by = 0;
     for (let more = next(); more; more = next()) by += more;
-    if (panelListens()) {  // that has its own squelch
-      setPanelSquelch(sound.squelch + by);
-      return sound.squelch <= SQUELCH_OPEN ? "Squelch off" : `Squelch ${sound.squelch} dBm`;
-    }
     this.needSweep();
     if (!this.list) this.opening = null;
     if (this.fixed !== null) this.setFixed(this.fixed + by); else this.margin = between(this.margin + by, LIVE_MARGINS);
@@ -933,6 +931,41 @@ function pastNames(units) {
   return pastNamed.get(key);
 }
 
+// The text in lines that fit, and … where it has to stop.
+function wrapText(text, wide, most, measure) {
+  const lines = [""];
+  for (const word of text.split(/\s+/)) {
+    const longer = `${lines.at(-1)} ${word}`.trim();
+    if (!lines.at(-1) || measure(longer) <= wide) lines[lines.length - 1] = longer; else lines.push(word);
+  }
+  return lines.length <= most ? lines : [...lines.slice(0, most - 1), `${lines[most - 1]}…`];
+}
+
+// What the Message decoder has read, beside or in the column of its frequency: the newest where it came, and older ones below it. Gives the places taken.
+const saidLines = new WeakMap();
+function drawSaid(ctx, { band, unitX, unitY, place, y, end, few, measure, bright }) {
+  const next = new Map(), taken = [], half = WIDTH / band.count / 2, shown = messagesSince(PAST_MS).map(m => ({ ...m, x: place(m.units) / unitX })).filter(({ units, x }) => x >= 0 && x <= WIDTH && (!live.list || live.sweep.place(units) >= 0));
+  ctx.fillStyle = SAID_COLOUR;
+  for (const { x, at } of shown) ctx.fillRect((x - 0.3) * unitX, y(at) - 0.35 * unitY, 0.6 * unitX, 0.7 * unitY);  // it was read, also if the squelch was closed
+  for (const { line, units, x, at, who, words } of shown) {
+    const right = x + 1.4 + SAID_WIDE <= PAST_NAMES_TO, [from, to] = few ? [x - half + 0.5, x + half - 0.5] : right ? [x + 1.4, x + 1.4 + SAID_WIDE] : [x - 1.4 - SAID_WIDE, x - 1.4];
+    const width = to - from, key = [width, unitX].join();
+    if (saidLines.get(line)?.key !== key) saidLines.set(line, { key, rows: wrapText(words, width, SAID_ROWS - 1, measure) });
+    const { rows } = saidLines.get(line), all = [who, ...rows], high = all.length * SAID_ROW, came = y(at) / unitY;
+    const begin = Math.max(came + (few ? 0.7 : -1.1), next.get(units) ?? 0);
+    if (begin + SAID_ROW > end) continue;
+    if (!few && taken.some(o => o.units !== units && o.left < to && from < o.right && Math.abs(o.middle - begin - high / 2) < o.near + high / 2)) continue;
+    next.set(units, begin + high + 1);
+    ctx.fillStyle = "rgba(9, 32, 80, .94)";
+    ctx.fillRect(from * unitX, begin * unitY, width * unitX, (Math.min(end, begin + high) - begin) * unitY);
+    all.forEach((text, i) => {
+      if (begin + (i + 1) * SAID_ROW <= end + 0.3) bright(text, from, begin + i * SAID_ROW + 0.4, width, few ? "centre" : right ? "left" : "right", i ? SAID_COLOUR : undefined);
+    });
+    taken.push({ units, left: from, right: to, middle: begin + high / 2, near: high / 2 + 1.3 });
+  }
+  return taken;
+}
+
 // place(units): where it is across the canvas, in px. measure(text): how wide it is written.
 function drawPast(ctx, { band, unitX, unitY, place, dim, bright, measure }) {
   const { fall } = LIVE_GRAPH, end = LIVE_GRAPH.end[live.list ? "list" : "band"], now = performance.now(), wide = ctx.canvas.width, high = (end - fall) * unitY, newest = pastRow(now);
@@ -968,7 +1001,7 @@ function drawPast(ctx, { band, unitX, unitY, place, dim, bright, measure }) {
     ctx.fillRect(x - 0.05 * unitX, fall * unitY, Math.max(1, 0.1 * unitX), y(oldest) - fall * unitY);
   }
   // The name or frequency beside each signal that was listened to, the newest first, where there is room: at its other side, or as the radio has it, if need be.
-  const taken = [], marks = [], overlap = (a, b) => a.left < b.right && b.left < a.right && Math.abs(a.middle - b.middle) < b.near;
+  const few = !!live.list && band.count <= FEW_CHANNELS, taken = drawSaid(ctx, { band, unitX, unitY, place, y, end, few, measure, bright }), marks = [], overlap = (a, b) => a.left < b.right && b.left < a.right && Math.abs(a.middle - b.middle) < b.near;
   for (const { units, from, to, over } of past.calls) {
     const x = place(units) / unitX;
     if (x < 0 || x > WIDTH) continue;
@@ -999,7 +1032,8 @@ function drawPast(ctx, { band, unitX, unitY, place, dim, bright, measure }) {
   const minutes = PAST_MS / 60000;
   for (let minute = 1; minute <= minutes; minute++) {
     if (minute < minutes) ctx.fillRect(0, y(now - minute * 60000), wide, Math.max(1, 0.12 * unitY));
-    dim(`${minute} min`, fall + (end - fall) * minute / minutes - 2.4);
+    const at = fall + (end - fall) * minute / minutes - 2.4;
+    if (!taken.some(t => t.right > PAST_NAMES_TO && Math.abs(t.middle - at - 1) < t.near + 1)) dim(`${minute} min`, at);  // a message there goes first
   }
   ctx.restore();
 }
@@ -1020,9 +1054,9 @@ function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = INK;
   const least = LEAST_CAP * devicePixelRatio / unitY, texts = [];
-  const write = (text, x, y, width, full, align = "left", weight = 600) => {
+  const write = (text, x, y, width, full, align = "left", weight = 600, colour = INK) => {
     const cap = Math.max(full * LIVE_TEXT, Math.min(full, least));
-    texts.push({ text, x, y: y + (full - cap) / 2, width, cap, align, weight });  // the middle stays beside its buttons
+    texts.push({ text, x, y: y + (full - cap) / 2, width, cap, align, weight, colour });  // the middle stays beside its buttons
   };
   const finish = () => { ctx.fillStyle = INK; drawText(ctx, texts, unitX, unitY); };
   if ((!band && !list) || !sweep) {
@@ -1097,7 +1131,7 @@ function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line
     const dims = [];
     drawPast(ctx, { band, unitX, unitY, place: units => list ? (sweep.place(units) + 0.5) * canvas.width / count : ((units - band.first) / (sweep.step === 833 ? 2500 / 3 : sweep.step) + 0.5) * canvas.width / count,
       dim: (text, y) => dims.push({ text, x: 107, y, width: 20, cap: Math.max(1.3, Math.min(2, least)), align: "right", weight: 600 }),
-      bright: (text, x, y, width, align) => write(text, x, y, width, 2.2, align),
+      bright: (text, x, y, width, align, colour) => write(text, x, y, width, 2.2, align, 600, colour),
       measure: text => {
         const cap = Math.max(2.2 * LIVE_TEXT, Math.min(2.2, least)) * TEXT_SCALE * unitY;
         ctx.font = `600 ${cap * 100 / (capHeights.get(600) ?? 72)}px ${TEXT_FACE}`;
@@ -1116,6 +1150,11 @@ function drawLive(canvas, { band, list, sweep, on, phase, current, staying, line
     }
   }
   if (list) {
+    if (count <= FEW_CHANNELS) {
+      const wide = WIDTH / count;
+      list.channels.forEach(({ units }, k) => write(mhz(units), k * wide, low, wide, LOW_TEXT, "centre"));
+      return finish();
+    }
     const number = k => `CH ${list.channels[k].number + 1}`;
     write(number(0), 0.5, low, 34, LOW_TEXT);
     write(number(count - 1), 93.5, low, 34, LOW_TEXT, "right");

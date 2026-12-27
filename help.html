@@ -132,8 +132,8 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <tr><td>Squelch − and +</td><td>Change the squelch level, or move the yellow line on the spectrum</td></tr>
 <tr><td>Backlight</td><td>Changes the radio's backlight</td></tr>
 <tr><td>Key map</td><td>Shows what every key and menu number does, and in green how your radio is set at that moment, including the jobs of the side keys. It only reads, so it changes nothing. The power-on password is never read. The radio's spectrum, FM radio or Computer sound is closed first, because the radio can't answer meanwhile. Print makes a paper copy</td></tr>
-<tr><td>Save channels</td><td>Saves the channels stored in your radio as a file for the program CHIRP. See <a href="#saveChannels">Save channels</a></td></tr>
-<tr><td>Load channels</td><td>Puts the channels of a file in your radio, and shows first what will change. See <a href="#loadChannels">Load channels</a></td></tr>
+<tr><td>Save channels</td><td>Saves the channels stored in your radio as a .csv file, for a spreadsheet or the program CHIRP. See <a href="#saveChannels">Save channels</a></td></tr>
+<tr><td>Load channels</td><td>Puts the channels of a .csv file in your radio, and shows first what will change. See <a href="#loadChannels">Load channels</a></td></tr>
 </table>
 
 <h2 id="spectrum">Using the spectrum</h2>
@@ -246,9 +246,11 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p>The quick button <strong>Save channels</strong> reads the channels stored in your radio and saves them as a CSV file in your downloads. The free program <a href="https://chirpmyradio.com">CHIRP</a> opens it with File, Open, and so does a spreadsheet. It only reads, so it changes nothing in the radio. The radio needs F4HWN 7 or newer.</p>
 <p>To put changed channels back in the radio, use <strong>Load channels</strong>. A CSV file has no room for TX Lock and your own transmit power (SetPwr). For a complete copy of the radio, read it with CHIRP and save that.</p>
 <h4 id="loadChannels">Load channels</h4>
-<p>This puts the channels of a CSV file in your radio. The file can come from Save channels, CHIRP or a spreadsheet. The radio needs F4HWN 7 or 8.</p>
+<p>This puts the channels of a .csv file in your radio. That is a table with one line for each channel. The radio needs F4HWN 7 or 8.</p>
 <ol>
-<li>Click <strong>Load channels</strong>, then <strong>Choose a file</strong>. The page reads the radio and shows how many channels are new, changed or already there. Nothing is written yet.</li>
+<li>Click <strong>Load channels</strong>. No file yet? <strong>Save my radio's channels</strong> gives you what is in the radio now, and <strong>Save an example</strong> a small file with 5 channels. Both go to your Downloads folder. A file from CHIRP works too.</li>
+<li>Open the file in a spreadsheet such as Excel or LibreOffice, or in CHIRP. Change, add or remove lines, and save it as .csv again, not as an Excel workbook. A line replaces the channel in the same <strong>Location</strong> in the radio.</li>
+<li>Click <strong>Choose a .csv file</strong>. The page reads the radio and shows how many channels are new, changed or already there. Nothing is written yet.</li>
 <li>Channels that are in the radio but not in the file stay, unless you tick the box to remove them.</li>
 <li>Click <strong>Write to the radio</strong>. The page first saves the channels that are in the radio now to a file in your downloads. Load that file to go back.</li>
 <li>Leave the radio on and plugged in until it says <strong>Done and checked</strong>. The page reads back everything it wrote. The radio then restarts, and the page connects again by itself.</li>
@@ -261,7 +263,7 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 <p>The Computer sound panel is always there. On the radio's own screens, <strong>Listen</strong> also starts KScope-PC and plays the frequency you typed. Both need the USB-C cable.</p>
 <ul>
 <li><strong>Auto</strong> is AM on the aircraft bands and FM on the others.</li>
-<li><strong>Squelch</strong>: move it to just above what Signal shows when nobody is talking. While it sweeps, this is the dashed line in the graph, and moving it switches to manual. For a frequency you typed it is separate, and at the far left it is off, so you hear everything.</li>
+<li><strong>Squelch</strong>: move it to just above what Signal shows when nobody is talking. This is the dashed line in the graph, and moving it switches to manual. It is the same while it sweeps, while you listen to one frequency and while the Message decoder runs. At the far left it is open, so you hear everything. The Message decoder reads all messages, also those below the line.</li>
 <li><strong>Record</strong> saves a WAV file of what gets through the squelch, without the silences.</li>
 <li><strong>Raw</strong> is the sound before the radio's own filter, on FM only. It is harsher, but better for decoding data.</li>
 <li>To read Morse from it, choose <strong>Computer sound over USB-C</strong> in the Morse decoder.</li>
@@ -304,11 +306,12 @@ pre { overflow-x: auto; padding: 12px; background: #1e293b; border-radius: 6px; 
 </ol>
 <p>Point at a message to see who sent it and to whom. The same message again within 10 minutes is shown once, with a count such as ×7 and the last time: aircraft repeat a message until the ground answers. The page also counts the bursts it heard, and says if the last one was damaged or of another kind.</p>
 <p>While the spectrum sweeps and this section is open, it also tries to read every signal the spectrum stops on, on any frequency. But the spectrum has to find a signal first, and by then the beginning of a short message has often gone. When you see bursts on a frequency, click <strong>Decode message</strong> beside Hold: the radio stays there and misses nothing. The list changes to the frequency heard last by itself, so <strong>Start</strong> does the same.</p>
+<p>The messages of the last 3 minutes are also in the waterfall, by their frequency: who sent it, and in light blue what it says. With several on one frequency the newest is at the top. The group <strong>ACARS</strong> of Scan my channels has the most room for them.</p>
 <h3>Aircraft (ACARS)</h3>
 <p>Airliners and their airlines send each other short messages, such as take-off and landing times, weather and gates. The first line shows the aircraft's registration, its flight number and what the message is about. Where the page can, it says below that in plain words what is in it, such as where the aircraft is and how high, what the pilots ask the controllers, or where it will land. The small print is the message as it was sent; point at it to see all of it. Much of the rest is codes that only the airline knows. <strong>From the ground</strong> means it was sent to the aircraft.</p>
 <ul>
 <li>The channels are the ones used in Europe, and 131.550 MHz worldwide. Start with 131.725.</li>
-<li><strong>131.725, 131.825 and 131.525 in turn</strong> listens to each for 15 seconds, and stays up to a minute where something is being sent. The radio can hear only one channel at a time, so it misses what is sent on the others meanwhile.</li>
+<li><strong>All 7 aircraft channels in turn</strong> listens to 131.725, 131.825, 131.525, 131.850, 131.550, 136.750 and 136.900: for 15 seconds where it has read a message in the last day, and 8 seconds on the others. It stays up to a minute where something is being sent. The radio can hear only one channel at a time, so it misses what is sent on the others meanwhile.</li>
 <li>Aircraft high up can be heard from far away. Ground stations can be heard only near an airport.</li>
 <li>Many aircraft now use a newer system instead (VDL Mode 2), which this can't read.</li>
 <li>In some countries you may not listen to these messages or pass them on. Check your rules.</li>

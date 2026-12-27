@@ -266,7 +266,8 @@ aside h2 { margin: 16px 0 8px; font-size: 13px; }
 #morsePicture { display: block; width: 100%; height: 100%; }
 #morsePitch { position: absolute; right: 0; width: 12px; height: 2px; background: #fff; pointer-events: none; }
 #morseLevel { display: block; width: 100%; height: 10px; margin: 6px 0; }
-#morseStatus, #packetStatus { min-height: 20px; }
+#morseStatus { min-height: 20px; }
+#packetStatus { min-height: 2lh; }
 #packetAbout { margin: 0 0 8px; color: var(--dim); font-size: 13px; }
 #morseStatus.problem, #packetStatus.problem { color: #fbbf24; }
 #morseText, #packetText { height: 130px; overflow-y: auto; margin: 8px 0 0; padding: 6px 12px; list-style: none; background: #0f172a; border: 1px solid #353b46; border-radius: 8px; }
@@ -293,6 +294,9 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; background: #262a3
 #loadChannels::backdrop { background: rgb(0 0 0 / .6); }
 #loadChannels h2 { margin: 0; font-size: 22px; }
 #loadChannels p { margin: 12px 0; color: var(--dim); }
+#loadChannels h3 { margin: 18px 0 0; font-size: 16px; }
+#loadChannels h3 + p { margin: 4px 0 10px; }
+#loadChannels .files { display: flex; gap: 10px; }
 #loadChannels .loadStatus { min-height: 22px; color: var(--text); }
 #loadChannels .problem { color: #fbbf24; }
 #loadChannels td { padding: 3px 14px 3px 0; }

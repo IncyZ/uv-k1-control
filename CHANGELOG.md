@@ -1,5 +1,17 @@
 # Changes
 
+## 0.4.10 (27 December 2026)
+
+- Save channels and Load channels now say that they use a **.csv file**
+- The Load channels window explains where to get a file and how to change it. It can save the channels of your radio, or an example with 5 channels to start from
+- The names of scan lists are read properly from a file that was saved by a spreadsheet
+- The Message decoder can take all 7 aircraft channels in turn: 131.850, 131.550, 136.750 and 136.900 MHz too. It spends more time on the ones where it has read messages
+- The group ACARS also has 136.750 and 136.900 MHz, if they are saved in your radio
+- There is one squelch now, the dashed line. Before, a frequency you typed had one of its own that you couldn't see in the graph, and the Message decoder ignored both. The Message decoder still reads everything, whatever the squelch
+- Messages that were read are also in the waterfall, below the time they came: the aircraft, its flight and what it says
+- A group with few channels shows their frequencies below the waterfall, each below its own column
+- The text under the Message decoder's list always has room for two lines, so the messages below it stay still
+
 ## 0.4.9 (26 December 2026)
 
 - Scan my channels has a group **ACARS**, for the text messages of aircraft: 131.525, 131.550, 131.725, 131.825 and 131.850 MHz, if they are saved in your radio

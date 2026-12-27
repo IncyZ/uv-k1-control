@@ -2,7 +2,6 @@
 "use strict";
 
 const SOUND_STORE = "uvk1-sound";  // what was chosen last
-const SQUELCH_OPEN = -130;         // the lowest place of the squelch: open all the time
 const SOUND_STOPPED_MS = 3000;     // no sound for this long isn't right
 const RETURN_STORE = "uvk1-return";  // set while the page has KScope open, also through a refresh: then it goes to the main screen afterwards
 const VERSION_STORE = "uvk1-kscope";  // the version of the KScope that was started, such as "1.0.1+2". Our own builds have an x or a + in it, and can be closed from here
@@ -37,7 +36,7 @@ const PLAYER = `registerProcessor("player", class extends AudioWorkletProcessor 
   }
 });`;
 
-const sound = { squelch: SQUELCH_OPEN, on: false, units: null, mode: null, gate: null, wav: null, context: null, node: null, volume: null, lastAt: 0, lost: 0, lossAt: 0, names: "", byHand: false, asked: 0, moving: false };  // byHand: on the frequency in the panel, and not where the sweep stopped or was clicked
+const sound = { on: false, units: null, mode: null, gate: null, wav: null, context: null, node: null, volume: null, lastAt: 0, lost: 0, lossAt: 0, names: "", byHand: false, asked: 0, moving: false };  // byHand: on the frequency in the panel, and not where the sweep stopped or was clicked
 const soundTakers = new Set();  // functions that get all of the sound, 8000 samples a second: the Morse decoder
 let toMorse = null;             // the resampler for them
 
@@ -96,23 +95,16 @@ function showSound() {
   }));
 }
 
-// One slider for both: the sweep's squelch, which is the line in the graph, or that of the frequency in the panel. Both as the Signal meter reads.
-const squelchOfSweep = () => live.on && !sound.byHand;
+// There is one squelch: the line in the graph, as the Signal meter reads. It also holds for a frequency typed here and for the Message decoder.
 function showSquelch() {
-  const level = squelchOfSweep() ? live.heardLine : sound.squelch;
+  const level = live.on ? live.heardLine : null;
   $("soundSquelch").disabled = level === null || !!link.app?.fm;
   if (level !== null) $("soundSquelch").value = level;
-  $("soundSquelchText").textContent = level === null ? "" : !squelchOfSweep() && level <= SQUELCH_OPEN ? "Off" : `${level} dBm`;
-}
-
-function setPanelSquelch(level) {
-  sound.squelch = between(level, [SQUELCH_OPEN, Number($("soundSquelch").max)]);
-  showSquelch();
-  rememberSound();
+  $("soundSquelchText").textContent = level === null ? "" : live.wideOpen ? "Open" : `${level} dBm`;
 }
 
 function rememberSound() {
-  localStorage.setItem(SOUND_STORE, JSON.stringify({ mhz: $("soundMhz").value, mode: $("soundMode").value, volume: $("soundVolume").value, squelch: sound.squelch, wait: live.linger, raw: $("soundRaw").checked }));
+  localStorage.setItem(SOUND_STORE, JSON.stringify({ mhz: $("soundMhz").value, mode: $("soundMode").value, volume: $("soundVolume").value, wait: live.linger, raw: $("soundRaw").checked }));
 }
 
 const soundGain = () => (Number($("soundVolume").value) / 100) ** 2 * 2;
@@ -139,7 +131,7 @@ async function startSound() {
   await openPlayer();
   if (!link.app) throw new Error("click Start under Computer sound first");
   const asked = ++sound.asked;
-  if (!live.on || (packets && !live.shows(units))) {
+  if (!live.on || (packets && !packets.round?.at && !live.shows(units))) {
     sound.moving = true;
     saySound("Starting…");
     try { await live.showAround(units); } finally { if (asked === sound.asked) sound.moving = false; }
@@ -148,7 +140,7 @@ async function startSound() {
   const mode = soundMode(units), raw = $("soundRaw").checked && MODES[mode][0] === 1;
   Object.assign(sound, { on: true, units, mode, lastAt: performance.now(), startedAt: performance.now(), lost: 0, byHand: true });
   $("soundMhz").value = soundMhz(units);
-  link.sendApp(KSCOPE.receiver(...(mode === "AM" && live.on && !live.list && live.band.mode === "AM" ? live.receiver : MODES[mode])), KSCOPE.speaker(false), KSCOPE.sound(raw ? 2 : 1, raw), KSCOPE.listen(units, mode === "AM"));
+  link.sendApp(KSCOPE.receiver(...(mode !== "AM" || !live.on ? MODES[mode] : live.list ? [MODES.AM[0], live.receiver[1]] : live.band.mode === "AM" ? live.receiver : MODES.AM)), KSCOPE.speaker(false), KSCOPE.sound(raw ? 2 : 1, raw), KSCOPE.listen(units, mode === "AM"));
   if (live.on) live.stay(units, true);
   rememberSound();
   saySound("Starting…");
@@ -282,8 +274,7 @@ link.onSound = piece => {
     for (const take of soundTakers) take(all);
   }
   takePackets(Float32Array.from(samples, v => v / FULL_SCALE), rate);
-  const { squelch } = sound, level = link.app.level;
-  const heardNow = packets ? packets.open : link.app.fm ? true : live.on && !sound.byHand ? live.audible : squelch <= SQUELCH_OPEN || (level !== null && level >= squelch);
+  const heardNow = !!link.app.fm || !live.on || live.audible;
   for (const { samples: heard, open } of sound.gate.feed(samples, heardNow)) {
     if ((sound.mode === "AM" || sound.mode === "USB") && !link.app.fm) sound.loudness.feed(heard, open);
     sound.node?.port.postMessage({ rate, samples: heard });
@@ -369,9 +360,8 @@ for (const id of ["soundMode", "soundRaw"]) {
 }
 $("soundVolume").addEventListener("input", setSoundVolume);
 $("soundSquelch").addEventListener("input", () => {
-  const level = Number($("soundSquelch").value);
-  if (!squelchOfSweep()) return setPanelSquelch(level);
-  live.setFixed(level - (live.heardLine - live.line));
+  if (live.line === null) return;
+  live.setFixed(Number($("soundSquelch").value) - (live.heardLine - live.line));
   live.setLine(true);
   sayQuick(live.squelchText());
 });
@@ -397,13 +387,12 @@ $("soundRecord").addEventListener("click", event => {
   showSound();
 });
 try {
-  const { mhz, mode, volume, squelch, wait, raw } = JSON.parse(localStorage.getItem(SOUND_STORE)) ?? {};
+  const { mhz, mode, volume, wait, raw } = JSON.parse(localStorage.getItem(SOUND_STORE)) ?? {};
   if (mhz) $("soundMhz").value = mhz;
   if (mode) $("soundMode").value = mode;
   if ($("soundMode").selectedIndex < 0) $("soundMode").value = "auto";
   if (wait) $("soundWait").value = wait;
   if (volume) $("soundVolume").value = volume;
-  if (squelch) sound.squelch = between(Number(squelch) || SQUELCH_OPEN, [SQUELCH_OPEN, -40]);
   $("soundRaw").checked = !!raw;
 } catch {}  // what was stored can't be read: the usual settings
 showWait();
