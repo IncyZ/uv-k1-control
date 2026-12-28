@@ -15,6 +15,7 @@ const KEEP_ON = 255;                     // for KScope: never sweep on by itself
 const HEARD_OF = 5, HEARD_LATE_MS = 400; // a signal is there while the middle one of this many levels, a second in all, is over the line. That notices its end this late
 const SETTLE_LEVEL_MS = 300;             // the first levels at a stop are still those of the sweep
 const UNSURE_MS = 2500, UNSURE_DB = 10, UNSURE_OWN_DB = 7, SIGNAL_MS = 60000;  // this near the static of a channel, or of one that is known, it looks once more after that long. Is it a signal, then that lasts
+const HELD_MS = 15000, HELD_DB = 25;      // the same for any stop that lasts this long, unless it is this far over the static: what is known of the static can be wrong by more than UNSURE_DB
 const FALSE_MS = 1200, DOUBT_MS = 10000; // how long to listen where there turns out to be no signal, and for find() to leave it alone
 const LEFT_MS = 400;                     // the radio may still tell of the frequency it was on
 const ASKED_MS = 800;                    // for the radio to go where it was told to. Until then it may still tell of another frequency
@@ -275,9 +276,8 @@ const live = {
     if (less || (heard && most - level >= 6)) this.setOwn(units, more); else this.unsure.set(units, { more, sweeps: this.sweep.sweeps });
   },
 
-  nearStatic(units, level) {
-    const own = this.own.has(this.ownKey(units));
-    return !(this.sure.get(units) > performance.now()) && level - this.sweep.noise - this.moreAt(units) < (own ? UNSURE_OWN_DB : UNSURE_DB);
+  nearStatic(units, level, near = this.own.has(this.ownKey(units)) ? UNSURE_OWN_DB : UNSURE_DB) {
+    return !(this.sure.get(units) > performance.now()) && level - this.sweep.noise - this.moreAt(units) < near;
   },
 
   // Sweeps on. Does it stop there again at once, then there is a weak signal; else that was the static there.
@@ -371,6 +371,8 @@ const live = {
     if (settled && level >= this.heardLine + this.stopLine - this.line - between((this.stopLine - this.sweep.noise - 5) / 2, [0, 2])) Object.assign(found, { at: now, heard: true });
     // Only while it is still there, and not before the wait is over: a weak call isn't cut off for this sooner than for its end.
     if (this.list && found.heard && found.at === now && now - found.from > Math.max(UNSURE_MS, this.linger * 1000) + (found.clear ? UNSURE_MS : 0) && this.nearStatic(current, found.most)) return this.lookAgain(current, level);
+    // By the level now, not the highest: static can also hold it after a strong call.
+    if (this.list && found.heard && found.at === now && now - found.from > Math.max(HELD_MS, this.linger * 1000) && this.nearStatic(current, level, HELD_DB)) return this.lookAgain(current, level);
     if (now - found.at < (found.heard ? this.linger * 1000 - HEARD_LATE_MS : found.clear ? this.linger * 1000 : FALSE_MS)) return;
     if (!found.heard && !found.clear) this.doubts.set(current, now + DOUBT_MS);
     if (this.list && settled && this.shows(current)) this.learnStatic(current, level, found);

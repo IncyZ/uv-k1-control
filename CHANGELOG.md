@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.11 (27 December 2026)
+
+- **Scan my channels** no longer stays on a channel for ever because of static that is much stronger than expected there. After 15 seconds it looks once more: a call is found again at once, and static isn't
+
 ## 0.4.10 (27 December 2026)
 
 - Save channels and Load channels now say that they use a **.csv file**
